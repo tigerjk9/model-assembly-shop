@@ -1,0 +1,8 @@
+# 배포에는 앱이 쓰는 파일만 올린다(index.html, run.html, css/, js/, lib/, fonts/, icons/, sample/, vercel.json).
+test/
+tools/
+docs/
+screenshots/
+node_modules/
+package*.json
+*.md

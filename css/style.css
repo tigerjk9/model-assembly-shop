@@ -1,0 +1,356 @@
+/* 쓸모 조립소: 조립식 판별 기계. 종이와 잉크 두 색으로 껍데기를 그리고, 색은 답에만 쓴다(DESIGN.md). */
+
+@font-face {
+  font-family: 'SUITE';
+  src: url('../fonts/SUITE-Variable.woff2') format('woff2');
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  --paper: #F2F4F1;
+  --ink: #16264A;
+  /* 답의 부품 색 8가지. 종이 위 글자, 색 위 종이색 글자 모두 4.5:1 이상(README 표). */
+  --red: #C8321E;
+  --orange: #B05100;
+  --yellow: #8A6A00;
+  --green: #1E7A3C;
+  --teal: #0F7474;
+  --blue: #1F5FBF;
+  --purple: #6A3FB5;
+  --pink: #B5306E;
+  --line: 2px;
+  --frame: 4px;
+  --pad: clamp(12px, 3.4vw, 26px);
+  --hatch: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 9px);
+  color-scheme: light;
+}
+
+[data-color='red'] { --c: var(--red); }
+[data-color='orange'] { --c: var(--orange); }
+[data-color='yellow'] { --c: var(--yellow); }
+[data-color='green'] { --c: var(--green); }
+[data-color='teal'] { --c: var(--teal); }
+[data-color='blue'] { --c: var(--blue); }
+[data-color='purple'] { --c: var(--purple); }
+[data-color='pink'] { --c: var(--pink); }
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'SUITE', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  font-weight: 500;
+  font-size: clamp(1rem, 0.9rem + 0.4vw, 1.3125rem);
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+::selection { background: var(--ink); color: var(--paper); }
+h1, h2, h3, h4, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.page { max-width: 1180px; margin-inline: auto; padding: 0 clamp(10px, 3vw, 32px) clamp(24px, 4vw, 48px); }
+.is-run .page { padding-top: clamp(10px, 2.4vw, 28px); }
+
+/* ---- 들머리 머리말 */
+.top { padding-block: clamp(12px, 2.2vw, 26px) clamp(10px, 1.6vw, 18px); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 22px; }
+.brand { font-weight: 800; font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.4rem); line-height: 1.2; letter-spacing: -0.01em; }
+.lead { flex: 1 1 18em; max-width: 44em; }
+
+/* ---- 단추 */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 8px 18px;
+  border: var(--line) solid var(--ink); border-radius: 0;
+  background: var(--paper); color: var(--ink);
+  font: inherit; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.btn-main { background: var(--ink); color: var(--paper); }
+.btn-small { min-height: 44px; padding: 6px 14px; font-size: 0.9em; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { border-style: dashed; background: var(--paper); color: var(--ink); cursor: progress; transform: none; }
+@media (hover: hover) {
+  .btn:not(:disabled):hover { background: var(--ink); color: var(--paper); }
+  /* 주 단추는 색을 뒤집지 않는다(뒤집으면 옆의 보통 단추와 똑같아 보인다). 안쪽에 종이색 선을 두른다. */
+  .btn-main:not(:disabled):hover { outline: 2px solid var(--paper); outline-offset: -7px; }
+  a:not(.btn):hover { background: var(--ink); color: var(--paper); text-decoration: none; }
+}
+
+/* ---- 기계 몸통: 굵은 테두리 하나로 묶인 한 덩어리 */
+.machine { border: var(--frame) solid var(--ink); background: var(--paper); }
+
+/* 이름판 */
+.plate {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px;
+  padding: clamp(10px, 1.6vw, 16px) var(--pad);
+  background: var(--ink); color: var(--paper);
+}
+.plate-title { font-weight: 800; font-size: clamp(1.35rem, 1rem + 1.5vw, 2.1rem); line-height: 1.25; letter-spacing: -0.01em; }
+.plate-by { font-size: 0.9em; font-weight: 700; display: flex; align-items: baseline; gap: 0.6em; min-width: 0; }
+/* 설계서에서 온 글이 들어가는 칸: 아무리 이상한 글자가 와도 칸 밖으로 나가지 못한다. */
+.plate-title, .plate-by-name, .gauge-name, .row-name, .slip-name, .slip-text, .cell-name, .limit, .note {
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere; overflow: hidden;
+}
+.plate-by-key { border: 1.5px solid var(--paper); padding: 0 0.45em; font-weight: 500; white-space: nowrap; }
+
+.part-title { font-size: 1em; font-weight: 800; line-height: 1.3; }
+
+/* 창: 모델이 실제로 보는 가운데 정사각형. 모서리가 둥근 것은 이것뿐이다. */
+.look { display: grid; gap: 12px; }
+/* 한 변(--win)은 machine.js 의 fitWindow 가 화면 높이에 맞춰 정한다. 그 전의 값은 어림이다. */
+.look { min-width: 0; }
+.window {
+  position: relative; width: 100%; max-width: var(--win, min(520px, 56svh)); margin-inline: auto; aspect-ratio: 1;
+  border: var(--frame) solid var(--ink); border-radius: 18px; overflow: hidden; background: var(--paper);
+  container-type: inline-size;
+}
+.svh-probe { position: fixed; top: 0; left: 0; width: 0; height: 100vh; height: 100svh; visibility: hidden; pointer-events: none; }
+.window-video, .window-photo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.window.is-mirror .window-video { transform: scaleX(-1); }
+/* 소리 모델의 소리 그림: 모델이 받는 43×232칸을 창에 가득 늘린다. 칸을 뭉개지 않는다. 색은 종이와 잉크뿐(machine.js 의 drawSound) */
+.window-sound { position: absolute; inset: 0; display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+/* 자세 모델의 뼈대 선: 넣은 그림 위에 겹쳐 그린다(색은 종이와 잉크뿐, machine.js 의 drawBones) */
+.window-bones { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.window-panel {
+  --m: 14px; --l: 28px; --t: 3px;
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px;
+  padding: 44px 20px; text-align: center;
+  /* 네 귀퉁이의 꺾쇠: 모델이 보는 범위 표시 */
+  background:
+    linear-gradient(var(--ink) 0 0) left var(--m) top var(--m) / var(--l) var(--t) no-repeat,
+    linear-gradient(var(--ink) 0 0) left var(--m) top var(--m) / var(--t) var(--l) no-repeat,
+    linear-gradient(var(--ink) 0 0) right var(--m) top var(--m) / var(--l) var(--t) no-repeat,
+    linear-gradient(var(--ink) 0 0) right var(--m) top var(--m) / var(--t) var(--l) no-repeat,
+    linear-gradient(var(--ink) 0 0) left var(--m) bottom var(--m) / var(--l) var(--t) no-repeat,
+    linear-gradient(var(--ink) 0 0) left var(--m) bottom var(--m) / var(--t) var(--l) no-repeat,
+    linear-gradient(var(--ink) 0 0) right var(--m) bottom var(--m) / var(--l) var(--t) no-repeat,
+    linear-gradient(var(--ink) 0 0) right var(--m) bottom var(--m) / var(--t) var(--l) no-repeat;
+}
+.panel-msg { font-weight: 800; font-size: 1.1em; line-height: 1.35; }
+.panel-actions { display: grid; gap: 10px; width: min(100%, 15em); }
+.panel-tip { display: none; font-size: 0.85em; line-height: 1.45; max-width: 22em; }
+/* 창이 작을 때(낮은 화면): 꺾쇠와 여백을 줄여 단추 두 개가 들어가게 한다 */
+@container (max-width: 300px) {
+  .window-panel { --m: 8px; --l: 18px; gap: 8px; padding: 18px 14px; }
+  .panel-msg { font-size: 1em; }
+  .panel-actions { gap: 8px; }
+}
+/* 파일을 끌어 창 위에 올렸을 때: 잉크 점선 테두리와 한마디 */
+.window-drop {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center;
+  background: var(--paper); outline: 3px dashed var(--ink); outline-offset: -14px;
+  font-weight: 800; font-size: 1.2em; line-height: 1.35; pointer-events: none;
+}
+.bar { width: min(100%, 16em); height: 18px; border: var(--line) solid var(--ink); }
+.bar-fill { width: 0; height: 100%; background: var(--ink); }
+.bar-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 창 아래 단추 한 줄. 좁은 화면에서도 한 줄에 들어가게 칸을 똑같이 나누고 글은 단추 안에서 줄을 바꾼다. */
+.controls { display: flex; justify-content: center; gap: 8px; }
+.controls .btn { flex: 1 1 0; min-width: 0; max-width: 13em; padding: 5px 8px; }
+.tell { border-left: var(--frame) solid var(--ink); padding: 4px 12px; font-weight: 700; }
+.tell:empty { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* 오류: 새 색을 만들지 않는다. 굵은 잉크 테두리와 문장으로 알린다. */
+.alert { border: var(--frame) solid var(--ink); padding: 12px 16px; }
+.alert-title { font-weight: 800; font-size: 1.08em; line-height: 1.35; }
+.alert-body { margin-top: 4px; }
+.alert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.alert-page { margin-block: clamp(20px, 6vw, 72px); padding: clamp(16px, 3vw, 32px); max-width: 44em; }
+.alert-page .alert-title { font-size: clamp(1.3rem, 1rem + 1.4vw, 1.9rem); }
+.alert-page .alert-body { margin-top: 10px; }
+
+.notes { display: grid; gap: 8px; }
+.notes:empty { display: none; }
+.note { border: var(--line) dashed var(--ink); padding: 8px 12px; font-size: 0.92em; }
+
+/* 확신 눈금: 0~100 눈금자. 빗금은 기준선 아래(모름), 세모는 기준선. */
+.gauge { display: grid; gap: 4px; }
+.gauge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; min-height: clamp(1.9rem, 1.5rem + 1.6vw, 2.7rem); }
+.gauge-read { display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; min-width: 0; margin-left: auto; text-align: right; }
+.gauge-name { font-weight: 800; font-size: 1.2em; line-height: 1.25; }
+.gauge-pct { font-weight: 800; font-size: clamp(1.7rem, 1.3rem + 1.6vw, 2.5rem); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gauge[data-over='none'] .gauge-name { font-weight: 500; font-size: 1em; }
+.gauge-rule { position: relative; padding-top: 2.3em; }
+.gauge-track { position: relative; height: clamp(40px, 30px + 1.6vw, 58px); border: 3px solid var(--ink); background: var(--paper); overflow: hidden; }
+.gauge-hatch { position: absolute; inset-block: 0; left: 0; width: var(--min); background: var(--hatch); }
+.gauge-fill { position: absolute; inset-block: 0; left: 0; width: 0; background: var(--ink); }
+.gauge[data-over='true'] .gauge-fill { background: var(--c, var(--ink)); }
+.gauge-line { position: absolute; inset-block: 0; left: var(--min); width: 2px; margin-left: -1px; background: var(--ink); outline: 1px solid var(--paper); }
+/* 세모는 막대 테두리(3px) 안쪽 너비를 기준으로 놓는다. 막대 안의 기준선과 같은 자리에 오게. */
+.gauge-marks { position: absolute; top: 0; left: 3px; right: 3px; height: 0; }
+.gauge-mark { position: absolute; top: 0; left: var(--min); width: 0; height: 2.3em; }
+.gauge-mark-tri { position: absolute; bottom: 0; left: -9px; width: 18px; height: 13px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.gauge-mark-label { position: absolute; bottom: 15px; left: 0; transform: translateX(-50%); font-size: 0.85em; font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gauge-mark.is-end .gauge-mark-label { left: auto; right: -9px; transform: none; }
+.gauge-mark.is-start .gauge-mark-label { left: -9px; transform: none; }
+.gauge-ticks { display: flex; justify-content: space-between; height: 1.8em; margin-inline: 3px; }
+.tick { position: relative; width: 0; }
+.tick::before { content: ''; position: absolute; top: 0; left: -1px; width: 2px; height: 6px; background: var(--ink); }
+.tick-major::before { height: 11px; }
+.tick-num { position: absolute; top: 12px; left: 0; transform: translateX(-50%); font-size: 0.75em; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tick:first-child .tick-num { transform: none; left: -1px; }
+.tick:last-child .tick-num { transform: translateX(-100%); left: 1px; }
+.gauge-help { font-size: 0.9em; }
+
+/* 모델의 생각 모두 보기 */
+.all > summary {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px;
+  font-weight: 700; cursor: pointer; list-style: none;
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
+}
+.all > summary::-webkit-details-marker { display: none; }
+.all > summary::before { content: ''; width: 9px; height: 9px; margin-left: 3px; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(-45deg); }
+.all[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+.all-list { display: grid; gap: 10px; margin-top: 4px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; min-width: 0; }
+.row-name { font-weight: 700; line-height: 1.3; }
+.row-num { grid-column: 2; grid-row: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.row-track { grid-column: 1 / -1; position: relative; height: 16px; border: var(--line) solid var(--ink); }
+.row-fill { position: absolute; inset-block: 0; left: 0; width: 0; background: var(--ink); }
+.row[data-over='true'] .row-fill { background: var(--c, var(--ink)); }
+.row-mark { position: absolute; top: -4px; bottom: -4px; left: var(--min); width: 2px; margin-left: -1px; background: var(--ink); outline: 1px solid var(--paper); }
+
+/* 정직한 한 줄: 기계의 한계를 적은 명판 */
+.limit { font-weight: 700; line-height: 1.5; }
+.limit:empty { display: none; }
+
+/* 답 쪽지: 투입구에서 밀려 나오는 종이. 위쪽이 절취선이다. */
+.out-slip { display: grid; gap: 8px; align-content: start; }
+.slot { border-top: 10px solid var(--ink); padding-inline: 10px; overflow: hidden; }
+.slip { --name: clamp(2rem, 5vw, 3.5rem); border: var(--line) solid var(--ink); border-top: var(--line) dashed var(--ink); background: var(--paper); min-width: 0; }
+/* 쪽지 머리는 답 이름 한 줄의 높이를 늘 차지한다. 쪽지가 나올 때 아래 것들이 밀리지 않는다. */
+.slip-head { display: flex; align-items: center; min-height: calc(var(--name) * 1.15 + 24px); padding: 12px 16px; border-bottom: var(--line) solid var(--ink); }
+.slip-name { font-weight: 800; font-size: var(--name); line-height: 1.15; letter-spacing: -0.015em; }
+.slip-wait { font-weight: 800; font-size: 1.15em; line-height: 1.35; }
+.slip-text { padding: 12px 16px 16px; }
+.slip-text.is-empty { font-size: 0.92em; }
+.slip[data-kind='answer'] .slip-head { background: var(--c, var(--ink)); color: var(--paper); }
+.slip[data-kind='unsure'] .slip-head { background: var(--hatch); }
+.slip[data-kind='unsure'] .slip-name { display: inline-block; padding: 2px 14px 4px; border: var(--line) solid var(--ink); background: var(--paper); }
+.slip[data-kind='idle'], .slip[data-kind='watching'] { border-style: dashed; }
+.slip[data-kind='idle'] .slip-head, .slip[data-kind='watching'] .slip-head { border-bottom: 0; }
+.slip[data-kind='idle'] .slip-text, .slip[data-kind='watching'] .slip-text { padding-top: 0; }
+
+@keyframes slip-out {
+  from { transform: translateY(-42%); }
+  to { transform: none; }
+}
+.slip.is-out { animation: slip-out 180ms cubic-bezier(0.16, 0.84, 0.3, 1) both; }
+
+/* 도감 칸 */
+.dogam { display: grid; gap: 10px; align-content: start; }
+.dogam-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 44px; }
+.dogam-count { margin-right: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dogam-count:focus { outline: none; }
+.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2em), 1fr)); gap: 8px; }
+.cell {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  min-width: 0; min-height: 5.6em; padding: 10px 12px; overflow: hidden;
+  border: var(--line) dashed var(--ink);
+}
+.cell-name { font-weight: 800; line-height: 1.3; }
+.cell-state { align-self: flex-end; font-size: 0.82em; font-weight: 700; line-height: 1.3; }
+.cell[data-found='true'] { border-style: solid; background: var(--c, var(--ink)); color: var(--paper); }
+.cell[data-found='true'] .cell-state { padding: 3px 12px; border: var(--line) solid var(--paper); border-radius: 999px; transform: rotate(-7deg); }
+
+/* ---- 배치: 좁은 화면은 한 줄(이름판, 창, 확신 눈금, 답 쪽지, 도감 칸) */
+@media (max-width: 1023.98px) {
+  .machine-body { display: flex; flex-direction: column; gap: 16px; padding: var(--pad); }
+  .eye, .out { display: contents; }
+  .look { order: 1; }
+  .gauge { order: 2; }
+  .out-slip { order: 3; }
+  .gauge-help { order: 4; }
+  .limit { order: 5; padding-top: 14px; border-top: var(--line) solid var(--ink); }
+  .all { order: 6; margin-top: -10px; }
+  .dogam { order: 7; padding-top: 14px; border-top: var(--line) solid var(--ink); }
+}
+
+/* 1024px 이상: 왼쪽에 기계의 눈(창과 눈금), 오른쪽에 쪽지와 도감 칸 */
+@media (min-width: 1024px) {
+  .machine-body { display: grid; grid-template-columns: minmax(0, min(52%, 572px)) minmax(0, 1fr); }
+  .eye, .out { display: flex; flex-direction: column; gap: 20px; padding: 26px; min-width: 0; }
+  .out { border-left: var(--line) solid var(--ink); gap: 26px; }
+  .out-slip { min-height: 13.5em; }
+  .limit { margin-top: auto; padding-top: 16px; border-top: var(--line) solid var(--ink); }
+  .gauge-help { margin-top: -12px; }
+  .all { margin-block: -8px; }
+  .dogam { padding-top: 20px; border-top: var(--line) solid var(--ink); }
+}
+
+.privacy { margin-top: 14px; font-size: 0.92em; max-width: 62em; }
+.made { margin-top: clamp(22px, 4vw, 40px); padding-top: 16px; border-top: var(--line) solid var(--ink); font-weight: 700; }
+.made a { display: inline-block; padding-block: 9px; }
+
+/* ---- 내 모델 넣어 보기 */
+.entry { margin-top: clamp(32px, 6vw, 64px); padding-top: clamp(18px, 3vw, 30px); border-top: var(--frame) solid var(--ink); display: grid; gap: 26px 48px; }
+.entry h2 { font-weight: 800; font-size: clamp(1.35rem, 1rem + 1.5vw, 2.1rem); line-height: 1.25; letter-spacing: -0.01em; }
+.entry-main { display: grid; gap: 12px; align-content: start; }
+.entry-form { display: grid; gap: 8px; justify-items: start; margin-top: 6px; }
+.entry-form label { font-weight: 800; }
+.entry-form input {
+  width: 100%; min-height: 52px; padding: 8px 14px;
+  border: var(--line) solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink);
+  font: inherit; font-weight: 500;
+}
+.hint { font-size: 0.9em; }
+.entry-form .btn { margin-top: 6px; }
+.entry-status { width: 100%; margin-top: 6px; padding: 12px 16px; border: var(--frame) solid var(--ink); font-weight: 700; }
+.entry-notes { display: grid; gap: 6px; align-content: start; }
+.entry-notes h3 { font-size: 1em; font-weight: 800; }
+.entry-notes h3:not(:first-child) { margin-top: 12px; }
+@media (min-width: 1024px) {
+  .entry { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
+  .entry-notes { padding-left: 48px; border-left: var(--line) solid var(--ink); }
+}
+
+/* ---- 푸터 */
+.foot { display: flex; align-items: flex-start; gap: 16px; margin-top: clamp(32px, 6vw, 64px); padding-top: 18px; border-top: var(--line) solid var(--ink); font-size: 0.92em; }
+.foot img { flex: none; width: 56px; height: 56px; object-fit: cover; border: var(--line) solid var(--ink); }
+.foot-links { display: flex; gap: 16px; }
+.foot-links a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-weight: 700; }
+.foot-small { font-size: 0.92em; }
+
+/* ---- 낮고 좁은 화면(예: 360×640): 창과 확신 눈금, 쪽지 이름이 첫 화면에 들어오도록 나머지를 조금씩 줄인다 */
+@media (max-width: 1023.98px) and (max-height: 720px) {
+  .top { padding-block: 8px 6px; gap: 0 16px; }
+  .brand { font-size: 1.35rem; }
+  .lead { font-size: 0.9em; line-height: 1.45; }
+  .is-run .page { padding-top: 8px; }
+  .plate { padding-block: 6px; }
+  .plate-title { font-size: 1.2rem; }
+  .machine-body { gap: 10px; padding: 10px; }
+  .look { gap: 10px; }
+  .gauge-head { min-height: 1.7rem; }
+  .gauge-name { font-size: 1.05em; }
+  .gauge-pct { font-size: 1.5rem; }
+  .gauge-rule { padding-top: 2em; }
+  .gauge-mark { height: 2em; }
+  .gauge-track { height: 34px; }
+  .gauge-ticks { height: 1.5em; }
+  .out-slip { gap: 4px; }
+  .slip { --name: 1.75rem; }
+  .slip-head { padding-block: 8px; min-height: calc(var(--name) * 1.15 + 16px); }
+}
+
+/* 마우스를 쓰는 기기에서만 끌어다 놓기와 붙여 넣기를 알린다 */
+@media (hover: hover) and (pointer: fine) {
+  .panel-tip { display: block; }
+}
+@container (max-width: 330px) {
+  .panel-tip { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slip.is-out { animation: none; }
+  .btn:active { transform: none; }
+}

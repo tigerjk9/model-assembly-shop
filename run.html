@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>쓸모 조립소로 만든 서비스</title>
+<meta name="description" content="쓸모 조립소로 만든 서비스입니다. 카메라로 비추거나 사진, 영상을 넣으면 모델이 답 쪽지를 내줍니다. 소리 모델은 마이크로 듣습니다. 카메라 화면과 마이크 소리는 기기 밖으로 나가지 않습니다.">
+<meta property="og:title" content="쓸모 조립소로 만든 서비스">
+<meta property="og:description" content="카메라로 비추거나 사진, 영상을 넣으면 모델이 답 쪽지를 내줍니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://model-assembly-shop.vercel.app/run.html">
+<meta property="og:image" content="https://model-assembly-shop.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="쓸모 조립소로 만든 서비스 화면. 창에 비친 사과와 확신 눈금, 사과라고 적힌 답 쪽지가 보입니다.">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16264A">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUITE-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-run">
+<div class="page">
+  <main>
+    <div id="machine">
+      <noscript><p class="alert">이 화면은 자바스크립트를 켜야 움직입니다. 브라우저 설정에서 자바스크립트를 켠 뒤 새로 고쳐 주세요.</p></noscript>
+    </div>
+    <p class="made">이 서비스는 쓸모 조립소로 만들었습니다. <a href="index.html">나도 내 모델로 만들어 보기</a></p>
+  </main>
+
+  <footer class="foot">
+  <img src="icons/profile-caricature.jpg" alt="" width="56" height="56" loading="lazy">
+  <div>
+    <p><strong>닷커넥터(김진관)</strong> 질문 중심 수업과 학습과학을 연구하는 초등 교사가 만들었습니다.</p>
+    <p class="foot-links"><a href="https://tigerjk9.github.io/" rel="noopener">블로그</a><a href="https://tigerjk9.github.io/about/" rel="noopener">소개</a></p>
+    <p class="foot-small">글꼴은 SUITE(SIL OFL), 모델 계산은 TensorFlow.js와 PoseNet(Apache 2.0)을 씁니다.</p>
+  </div>
+</footer>
+</div>
+<script type="module" src="js/run.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>쓸모 조립소 | 내 모델에 쓸모를 조립하는 곳</title>
+<meta name="description" content="티처블 머신으로 만든 이미지 모델과 자세 모델, 소리 모델에 틀과 할 일을 붙여, 코드 없이 링크로 여는 서비스로 만드는 도구입니다. 카메라 화면과 마이크 소리는 기기 밖으로 나가지 않습니다.">
+<meta property="og:title" content="쓸모 조립소">
+<meta property="og:description" content="내가 가르친 모델에 쓸모를 조립해 링크로 나누는 곳. 예시 기계부터 바로 써 볼 수 있습니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://model-assembly-shop.vercel.app/">
+<meta property="og:image" content="https://model-assembly-shop.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="쓸모 조립소의 예시 기계 화면. 창에 비친 사과와 확신 눈금, 사과라고 적힌 답 쪽지가 보입니다.">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16264A">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUITE-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1 class="brand">쓸모 조립소</h1>
+    <p class="lead">내가 가르친 모델에 쓸모를 조립해 링크로 나누는 곳입니다. 아래 예시 기계부터 써 보세요.</p>
+  </header>
+
+  <main>
+    <div id="machine">
+      <noscript><p class="alert">이 화면은 자바스크립트를 켜야 움직입니다. 브라우저 설정에서 자바스크립트를 켠 뒤 새로 고쳐 주세요.</p></noscript>
+    </div>
+
+    <section class="entry" aria-labelledby="entry-title">
+      <div class="entry-main">
+        <h2 id="entry-title">내 모델 넣어 보기</h2>
+        <p>티처블 머신으로 만든 모델의 공유 링크를 붙여 넣으면, 그 모델이 아는 답으로 빈 도감을 바로 만들어 엽니다. 이미지 모델과 자세 모델, 소리 모델이 됩니다.</p>
+        <form id="entry-form" class="entry-form" novalidate>
+          <label for="entry-link">티처블 머신 공유 링크</label>
+          <input id="entry-link" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="entry-hint entry-status">
+          <p id="entry-hint" class="hint">https://teachablemachine.withgoogle.com/models/ 로 시작하는 주소입니다.</p>
+          <button id="entry-go" class="btn btn-main" type="submit">내 모델로 도감 열기</button>
+          <p id="entry-status" class="entry-status" role="alert" hidden></p>
+        </form>
+      </div>
+      <div class="entry-notes">
+        <h3>공유 링크는 이렇게 얻습니다</h3>
+        <p>티처블 머신에서 모델을 다 가르친 뒤 '모델 내보내기'를 누릅니다. 이어서 '모델 업로드'를 누르면 공유 링크가 나옵니다.</p>
+        <h3>넣으면 안 되는 모델</h3>
+        <p>사람 얼굴을 구분하는 모델은 넣지 마세요. 얼굴은 한번 퍼지면 되돌릴 수 없는 개인정보입니다.</p>
+        <h3>어디로 무엇이 오가나요</h3>
+        <p>링크를 연 기기가 구글 서버에서 모델 파일을 받아 옵니다. 카메라 화면과 넣은 사진, 영상은 어디로도 보내지 않습니다. 마이크 소리도 보내거나 저장하지 않습니다.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+  <img src="icons/profile-caricature.jpg" alt="" width="56" height="56" loading="lazy">
+  <div>
+    <p><strong>닷커넥터(김진관)</strong> 질문 중심 수업과 학습과학을 연구하는 초등 교사가 만들었습니다.</p>
+    <p class="foot-links"><a href="https://tigerjk9.github.io/" rel="noopener">블로그</a><a href="https://tigerjk9.github.io/about/" rel="noopener">소개</a></p>
+    <p class="foot-small">글꼴은 SUITE(SIL OFL), 모델 계산은 TensorFlow.js와 PoseNet(Apache 2.0)을 씁니다.</p>
+  </div>
+</footer>
+</div>
+<script type="module" src="js/entry.js"></script>
+</body>
+</html>

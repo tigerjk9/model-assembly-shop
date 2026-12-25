@@ -1,0 +1,35 @@
+// 실행기(run.html): 주소의 #s=<설계서> 를 읽어 기계를 세운다. 없으면 예시 서비스를 돌린다.
+
+import { EXAMPLE, SpecError, decodeSpec, readHash } from './spec.js';
+import { h, mountMachine } from './machine.js';
+
+const root = document.getElementById('machine');
+let machine = null;
+
+function showBroken(err) {
+  document.title = '열 수 없는 링크 | 쓸모 조립소';
+  const made = document.querySelector('.made');
+  if (made) made.hidden = true; // 열린 서비스가 없으니 '이 서비스는' 문장은 감춘다
+  root.replaceChildren(h('div', { class: 'alert alert-page', role: 'alert' },
+    h('h1', { class: 'alert-title', text: '이 링크로는 서비스를 열 수 없습니다' }),
+    h('p', { class: 'alert-body', text: err instanceof SpecError ? err.message : new SpecError('broken').message }),
+    h('div', { class: 'alert-actions' },
+      h('a', { class: 'btn btn-main', href: 'run.html', text: '예시 기계 열기' }),
+      h('a', { class: 'btn', href: 'index.html', text: '쓸모 조립소 들머리로 가기' }))));
+}
+
+async function start() {
+  machine?.destroy();
+  machine = null;
+  const packed = readHash(location.hash);
+  let spec = EXAMPLE;
+  if (packed !== null) {
+    try { spec = await decodeSpec(packed); } catch (e) { showBroken(e); return; }
+  }
+  document.title = `${spec.title} | 쓸모 조립소`;
+  machine = mountMachine(root, spec, { headingLevel: 1, exampleHref: 'run.html' });
+}
+
+// 같은 화면에서 주소 뒤만 바뀌면(다른 서비스 링크를 붙여 넣음) 처음부터 다시 세운다.
+window.addEventListener('hashchange', () => location.reload());
+start();
