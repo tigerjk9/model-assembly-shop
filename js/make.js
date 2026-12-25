@@ -354,6 +354,9 @@ async function renderOut() {
   const mine = ++outGen;
   const spec = buildSpec(draft);
   if (!spec) return;
+  // 새 링크가 나오기 전의 짧은 틈에 앞의 링크를 복사하거나 내려받지 않게 먼저 비운다
+  outLink = ''; outMatrix = null;
+  $('out-link').value = '';
   const packed = await encodeSpec(spec);
   if (mine !== outGen) return;
   outLink = new URL(`run.html#s=${packed}`, location.href).href;
@@ -379,6 +382,7 @@ async function renderOut() {
 
 async function copyLink() {
   const status = $('out-status');
+  if (!outLink) return;
   let ok = false;
   try { await navigator.clipboard.writeText(outLink); ok = true; } catch {
     try { const box = $('out-link'); box.focus(); box.select(); ok = document.execCommand('copy'); } catch { ok = false; }

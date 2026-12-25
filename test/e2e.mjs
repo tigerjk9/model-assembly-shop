@@ -1620,7 +1620,7 @@ await group('소리 모델: 링크 넣기, 로딩, 마이크 켜기, 소리 그�
   const gone = heard.findIndex((x, i) => i > 0 && x.slip === '듣고 있습니다' && heard[i - 1].slip === '낮은 삐');
   const hushed = heard.find((x, i) => i < gone && x.slip === '낮은 삐' && x.gauge === '듣고 있습니다');
   check('답 쪽지는 소리가 지나간 뒤에도 잠깐 남는다(눈금이 먼저 조용해지고 쪽지는 약 1초 더 남는다)', hushed && heard[gone].t - hushed.t >= 700 && heard[gone].t - hushed.t <= 1600, hushed ? String(heard[gone].t - hushed.t) : '없음');
-  check('도감에 두 소리를 모두 찾았다고 남는다', (await text(page, '.dogam-count')) === '찾은 것 2 / 2' && await page.evaluate((key) => Object.keys(localStorage).some((k) => JSON.parse(localStorage.getItem(k)).join('|') === key), '낮은 삐|높은 삐'));
+  check('도감에 두 소리를 모두 찾았다고 남는다', (await text(page, '.dogam-count')) === '찾은 것 2 / 2' && await page.evaluate((key) => Object.keys(localStorage).filter((k) => k.startsWith('ssmo.found.')).some((k) => JSON.parse(localStorage.getItem(k)).join('|') === key), '낮은 삐|높은 삐'));
 
   // 마이크 끄기 → 모두 놓는다
   await page.click('[data-act="mic-off"]');
