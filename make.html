@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>조립 화면 | 쓸모 조립소</title>
+<meta name="description" content="티처블 머신으로 가르친 모델에 틀과 이름, 설명, 색을 붙여 링크와 QR 로 나누는 서비스를 조립합니다. 틀은 도감, 찾기 미션, 안내원 세 가지입니다. 쓰던 내용은 이 기기에만 저장됩니다.">
+<meta property="og:title" content="쓸모 조립소 조립 화면">
+<meta property="og:description" content="내가 가르친 모델에 틀과 할 일을 끼워 링크와 QR 로 나누는 서비스를 조립합니다. 예시 모델로 바로 해 볼 수 있습니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://model-assembly-shop.vercel.app/make.html">
+<meta property="og:image" content="https://model-assembly-shop.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="쓸모 조립소의 예시 기계 화면. 창에 비친 사과와 확신 눈금, 사과라고 적힌 답 쪽지가 보입니다.">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16264A">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUITE-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/frames.css">
+<link rel="stylesheet" href="css/make.css">
+</head>
+<body class="is-make">
+<div class="page">
+  <header class="top">
+    <p class="brand"><a href="index.html">쓸모 조립소</a></p>
+    <h1 class="lead make-lead">조립 화면: 내 모델에 틀과 할 일을 끼워 서비스로 만듭니다.</h1>
+  </header>
+
+  <main class="make">
+    <noscript><p class="alert">이 화면은 자바스크립트를 켜야 움직입니다. 브라우저 설정에서 자바스크립트를 켠 뒤 새로 고쳐 주세요.</p></noscript>
+
+    <nav class="rail" aria-label="조립 순서">
+      <ol id="rail">
+        <li><button type="button" class="rail-step" data-step="1"><span class="rail-num">1</span><span class="rail-name">모델 넣기</span><span class="rail-state"></span></button></li>
+        <li><button type="button" class="rail-step" data-step="2"><span class="rail-num">2</span><span class="rail-name">틀 고르기</span><span class="rail-state"></span></button></li>
+        <li><button type="button" class="rail-step" data-step="3"><span class="rail-num">3</span><span class="rail-name">내용 쓰기</span><span class="rail-state"></span></button></li>
+        <li><button type="button" class="rail-step" data-step="4"><span class="rail-num">4</span><span class="rail-name">링크 받기</span><span class="rail-state"></span></button></li>
+      </ol>
+    </nav>
+
+    <div id="incoming" class="alert incoming" role="alert" hidden></div>
+
+    <div class="bench">
+      <div class="steps">
+        <!-- 1 -->
+        <section id="step-1" class="step" aria-labelledby="step-1-title">
+          <h2 id="step-1-title" class="step-title" tabindex="-1">1. 모델 넣기</h2>
+          <p>티처블 머신으로 가르친 모델이 기계의 눈이 됩니다. 모델의 공유 링크를 붙여 넣어 주세요. 이미지 모델과 자세 모델, 소리 모델이 됩니다.</p>
+          <form id="model-form" class="model-form" novalidate>
+            <div class="field">
+              <div class="field-head"><label for="model-link">티처블 머신 공유 링크</label></div>
+              <input id="model-link" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="model-hint model-status">
+              <p id="model-hint" class="hint">https://teachablemachine.withgoogle.com/models/ 로 시작하는 주소입니다.</p>
+              <p id="model-status" class="field-error" role="alert" hidden></p>
+            </div>
+            <div class="actions">
+              <button id="model-go" class="btn btn-main" type="submit">모델 확인하기</button>
+              <button id="model-sample" class="btn" type="button">예시 모델로 해 보기</button>
+            </div>
+          </form>
+          <div id="model-found" class="found" hidden>
+            <h3 id="model-found-title" class="found-title" tabindex="-1"></h3>
+            <p id="model-found-count"></p>
+            <ul id="model-found-labels" class="found-labels"></ul>
+            <div class="actions"><button type="button" class="btn btn-main" data-go="2">다음: 틀 고르기</button></div>
+          </div>
+          <div class="step-notes">
+            <h3>공유 링크는 이렇게 얻습니다</h3>
+            <p>티처블 머신에서 모델을 다 가르친 뒤 '모델 내보내기'를 누릅니다. 이어서 '모델 업로드'를 누르면 공유 링크가 나옵니다.</p>
+            <h3>넣으면 안 되는 모델</h3>
+            <p>사람 얼굴을 구분하는 모델은 넣지 마세요. 얼굴은 한번 퍼지면 되돌릴 수 없는 개인정보입니다.</p>
+            <h3>어디로 무엇이 오가나요</h3>
+            <p>이 기기가 구글 서버에서 모델의 이름표를 받아 옵니다. 여기에 쓰는 글은 어디에도 보내지 않습니다.</p>
+          </div>
+        </section>
+
+        <!-- 2 -->
+        <section id="step-2" class="step" aria-labelledby="step-2-title" hidden>
+          <h2 id="step-2-title" class="step-title" tabindex="-1">2. 틀 고르기</h2>
+          <p>틀은 기계의 몸통입니다. 모델이 답을 냈을 때 화면이 무엇을 할지 정합니다. 나중에 바꿔도 쓴 내용은 남습니다.</p>
+          <fieldset class="kinds">
+            <legend>틀 세 가지 가운데 하나</legend>
+            <div id="kinds" class="kind-list"></div>
+          </fieldset>
+          <div class="actions">
+            <button type="button" class="btn" data-go="1">이전: 모델 넣기</button>
+            <button type="button" class="btn btn-main" data-go="3">다음: 내용 쓰기</button>
+          </div>
+        </section>
+
+        <!-- 3 -->
+        <section id="step-3" class="step" aria-labelledby="step-3-title" hidden>
+          <h2 id="step-3-title" class="step-title" tabindex="-1">3. 내용 쓰기</h2>
+          <p id="step-3-lead">답마다 화면에 나올 이름과 글, 색을 정합니다. 쓰는 대로 조립 중인 기계가 바뀝니다.</p>
+          <form id="content" class="content" novalidate></form>
+          <p id="content-status" class="field-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" class="btn" data-go="2">이전: 틀 고르기</button>
+            <button type="button" class="btn btn-main" data-go="4">다음: 링크 받기</button>
+          </div>
+        </section>
+
+        <!-- 4 -->
+        <section id="step-4" class="step" aria-labelledby="step-4-title" hidden>
+          <h2 id="step-4-title" class="step-title" tabindex="-1">4. 링크 받기</h2>
+          <p>조립이 끝났습니다. 아래 링크나 QR 을 열면 누구나 이 서비스를 쓸 수 있습니다.</p>
+          <div class="field">
+            <div class="field-head"><label for="out-link">서비스 링크</label><span id="out-len" class="count"></span></div>
+            <textarea id="out-link" class="out-link" rows="4" readonly spellcheck="false" aria-describedby="out-public"></textarea>
+          </div>
+          <p id="out-public" class="public-note">이 링크를 가진 사람은 누구나 볼 수 있습니다. 실명·학교 이름을 넣지 않았는지 확인하세요.</p>
+          <div class="actions">
+            <button id="out-copy" type="button" class="btn btn-main">링크 복사</button>
+            <a id="out-open" class="btn" href="run.html" target="_blank" rel="noopener">새 창에서 열어 보기</a>
+            <button type="button" class="btn" data-go="3">다시 고치기</button>
+          </div>
+          <p id="out-status" class="out-status" role="status"></p>
+          <div class="qr">
+            <h3 class="qr-title">QR</h3>
+            <div class="qr-body">
+              <canvas id="qr" class="qr-canvas" role="img" aria-label="서비스 링크가 담긴 QR 코드" width="0" height="0"></canvas>
+              <div class="qr-side">
+                <p id="qr-note"></p>
+                <button id="qr-save" type="button" class="btn">QR 그림 내려받기</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="keep">
+          <p id="keep-note">쓰던 내용은 이 기기에만 저장됩니다. 어디에도 보내지 않습니다.</p>
+          <div id="keep-actions" class="actions">
+            <button id="reset" type="button" class="btn btn-small">처음부터 다시</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="preview" aria-labelledby="pv-title">
+        <h2 id="pv-title" class="pv-title">조립 중인 기계</h2>
+        <p id="pv-lead" class="pv-lead"></p>
+        <div id="pv"></div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="foot">
+  <img src="icons/profile-caricature.jpg" alt="" width="56" height="56" loading="lazy">
+  <div>
+    <p><strong>닷커넥터(김진관)</strong> 질문 중심 수업과 학습과학을 연구하는 초등 교사가 만들었습니다.</p>
+    <p class="foot-links"><a href="https://tigerjk9.github.io/" rel="noopener">블로그</a><a href="https://tigerjk9.github.io/about/" rel="noopener">소개</a></p>
+  </div>
+</footer>
+</div>
+<script type="module" src="js/make.js"></script>
+</body>
+</html>

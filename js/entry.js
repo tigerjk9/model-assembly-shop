@@ -1,6 +1,6 @@
-// 들머리(index.html): 첫 화면의 예시 기계와 '내 모델 넣어 보기'.
+// 들머리(index.html): 첫 화면의 예시 기계와 '내 모델 넣어 보기'. 링크가 쓸 수 있는 모델이면 조립 화면(make.html)으로 넘긴다.
 
-import { EXAMPLE, LIMITS, encodeSpec, specFromLabels } from './spec.js';
+import { EXAMPLE, LIMITS } from './spec.js';
 import { ModelError, fetchMetadata, tmBase } from './model.js';
 import { mountMachine } from './machine.js';
 
@@ -33,8 +33,7 @@ form.addEventListener('submit', async (ev) => {
   try {
     const meta = await fetchMetadata(found.base);
     if (meta.labels.length > LIMITS.items) throw new ModelError('too-many');
-    const packed = await encodeSpec(specFromLabels(found.id, meta.labels));
-    location.href = `run.html#s=${packed}`;
+    location.href = `make.html#tm=${found.id}`; // 조립 화면의 ① 이 이 모델로 채워진 채 열린다
   } catch (e) {
     say(e instanceof ModelError ? e.message : new ModelError('bad-model').message, true);
     input.focus();

@@ -1,6 +1,6 @@
 // 틀 층: 기계(js/machine.js)가 낸 판정을 받아 그리는 '아래 부품'. 창과 확신 눈금은 세 틀이 같이 쓰고, 여기 것만 틀마다 다르다(DESIGN.md '틀').
 //   도감(dogam)      답 쪽지와 도감 칸. machine.js 안에 그대로 있다(이 파일은 null 을 돌려준다).
-//   찾기 미션(mission) 목표, 지금 줄, 찾을 것 목록과 도장. 진행은 js/mission.js 의 순수 함수가 맡는다.
+//   찾기 미션(mission) 목표, 지금 줄(찾은 답의 설명이 있으면 그 아래에), 찾을 것 목록과 도장. 진행은 js/mission.js 의 순수 함수가 맡는다.
 //   안내원(guide)     안내판: 답마다 할 일 한 줄을 크게.
 // 틀은 모두 같은 모양이다.
 //   parts            기계의 오른쪽 칸(.out)에 차례로 들어갈 부품들
@@ -45,7 +45,8 @@ function missionFrame(spec, { H }) {
   const nowLeft = h('p', { class: 'now-left' });
   const nowRow = h('div', { class: 'now-row' }, nowName, nowLeft);
   const nowSub = h('p', { class: 'now-sub' });
-  const now = h('section', { class: 'mission-now', 'aria-label': '지금 찾은 것', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-kind': 'idle' }, nowRow, nowSub);
+  const nowText = h('p', { class: 'now-text', hidden: true }); // 찾은 답에 만든 사람이 쓴 설명(있을 때만)
+  const now = h('section', { class: 'mission-now', 'aria-label': '지금 찾은 것', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-kind': 'idle' }, nowRow, nowSub, nowText);
 
   const count = h('p', { class: 'mission-count' });
   const again = h('button', { type: 'button', class: 'btn btn-small', 'data-act': 'mission-again', text: '처음부터 다시', hidden: true, onclick: restart });
@@ -70,7 +71,7 @@ function missionFrame(spec, { H }) {
 
   function renderNow(v, ctx, fresh = false) {
     const left = remaining(progress);
-    let kind = 'idle'; let name = ''; let sub = '';
+    let kind = 'idle'; let name = ''; let sub = ''; let more = '';
     now.removeAttribute('data-color');
     if (isDone(progress)) {
       kind = 'done';
@@ -81,6 +82,7 @@ function missionFrame(spec, { H }) {
       now.dataset.color = items[v.index].color;
       name = items[v.index].name;
       sub = fresh ? '찾았습니다. 도장을 찍었습니다.' : '이미 찾은 것입니다. 남은 것을 찾아 보세요.';
+      more = items[v.index].text;
     } else if (v.kind === 'unsure') {
       kind = 'unsure';
       name = '모르겠어요';
@@ -104,6 +106,8 @@ function missionFrame(spec, { H }) {
     nowLeft.textContent = kind === 'done' ? '' : `남은 것 ${left}개`;
     nowLeft.hidden = kind === 'done';
     nowSub.textContent = sub;
+    nowText.textContent = more;
+    nowText.hidden = !more;
   }
 
   function restart() {
