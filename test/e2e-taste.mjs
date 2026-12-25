@@ -40,6 +40,11 @@ async function open(browser, path, { ctxOptions = {}, setup } = {}) {
     URL.revokeObjectURL = (u) => { window.__blobs.delete(u); return drop(u); };
     window.__bar = [];
     new MutationObserver(() => { const b = document.querySelector('.bar'); if (!b) return; const v = Number(b.getAttribute('aria-valuenow')); if (window.__bar.at(-1) !== v) window.__bar.push(v); }).observe(document, { subtree: true, childList: true, attributes: true });
+    // 상자 판에 무엇을 그렸는지 적어 둔다: 이름표의 글(fillText)과 바탕(fillRect)
+    window.__draw = { texts: [], rects: [] };
+    const ft = CanvasRenderingContext2D.prototype.fillText; const fr = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillText = function fillText(t, x, y, ...r) { if (this.canvas.classList.contains('window-boxes')) window.__draw.texts.push({ t, x, y, style: this.fillStyle }); return ft.call(this, t, x, y, ...r); };
+    CanvasRenderingContext2D.prototype.fillRect = function fillRect(x, y, w, h) { if (this.canvas.classList.contains('window-boxes')) window.__draw.rects.push({ x, y, w, h, style: this.fillStyle }); return fr.call(this, x, y, w, h); };
     window.__gum = { calls: 0, streams: [], asked: [] };
     const md = navigator.mediaDevices;
     if (!md?.getUserMedia) return;
@@ -105,6 +110,56 @@ const boxInk = (page) => page.evaluate(() => {
   out.fits = Math.abs(a.width - w.clientWidth) < 1 && Math.abs(a.height - w.clientHeight) < 1 && getComputedStyle(c).pointerEvents === 'none';
   return out;
 });
+/** 마지막으로 그린 이름표들: 글과 잉크 바탕의 자리(px), 그 바탕 안의 종이색 점(글자) 수. 먼저 clearDraw 로 비우고 새로 그리기를 기다린 뒤 부른다. */
+const clearDraw = (page) => page.evaluate(() => { window.__draw.texts.length = 0; window.__draw.rects.length = 0; });
+const labels = (page) => page.evaluate(() => {
+  const c = document.querySelector('.window-boxes');
+  const n = new Set(window.__draw.texts.map((t) => t.t)).size || 0;
+  const texts = window.__draw.texts.slice(-n); // 가장 최근 한 번의 그리기
+  const inks = window.__draw.rects.filter((r) => r.style === '#16264a').slice(-n);
+  const u = c.width / c.clientWidth;
+  const g = c.getContext('2d');
+  return texts.map((t, i) => {
+    const r = inks[i];
+    const d = g.getImageData(Math.round(r.x * u) + 2, Math.round(r.y * u) + 2, Math.max(1, Math.round(r.w * u) - 4), Math.max(1, Math.round(r.h * u) - 4)).data;
+    let paper = 0;
+    for (let k = 0; k < d.length; k += 4) if (d[k] === 242 && d[k + 1] === 244 && d[k + 2] === 241) paper++;
+    return { t: t.t, x: r.x, y: r.y, w: r.w, h: r.h, paper, style: t.style, W: c.clientWidth, H: c.clientHeight };
+  });
+});
+const apart = (list) => list.every((a, i) => list.every((b, j) => i >= j || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y));
+const inside = (list) => list.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= r.W && r.y + r.h <= r.H);
+/**
+ * 탐지 모듈을 시험용으로 바꿔 끼운다(화면만 볼 때). window.__fake = { dets, slow, fail, wait } 가 답을 정한다.
+ * 진짜 모델로는 만들기 어려운 장면(긴 이름 8개, 붙어 있는 상자, 탐지 실패, 느린 기기)을 본다.
+ */
+const fakeDetect = (state) => async (page) => {
+  await page.addInitScript((st) => { window.__fake = st; }, state);
+  await page.route('**/js/detect.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    export const NAMES_EN = []; export const pick = () => [];
+    export async function loadDetector(url, { onProgress = () => {} } = {}) {
+      onProgress(1);
+      const s = window.__fake;
+      return { backend: 'fake', slow: Boolean(s.slow), warmMs: 1, count: 80, dispose() {},
+        async detect(source, { flip = false } = {}) {
+          if (s.fail) throw new Error('fake');
+          if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
+          return s.dets.map((d) => ({ ...d, box: flip ? { ...d.box, x: 1 - d.box.x - d.box.w } : d.box }));
+        } };
+    }` }));
+};
+const LONG8 = ['정지 표지판', '주차 요금기', '야구 글러브', '테니스 라켓', '스케이트보드', '헤어드라이어', '전자레인지', '여행 가방']
+  .map((name, i) => ({ id: i + 1, name, score: 0.95 - i * 0.05, box: { x: 0.04 + (i % 4) * 0.24, y: 0.12 + Math.floor(i / 4) * 0.45, w: 0.2, h: 0.3 } }));
+const SLOW_TEXT = '이 기기에서는 찾는 데 시간이 걸립니다. 천천히 움직여 주세요.';
+/** 쪽 안에서 한 색 그림을 만들어 붙여 넣는다(아주 길쭉한 사진 시험용). */
+const pasteDrawn = (page, w, h) => page.evaluate(async ([w, h]) => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const dt = new DataTransfer(); dt.items.add(new File([blob], 'long.png', { type: 'image/png' }));
+  document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+}, [w, h]);
+
 // 그림(things.png, 640×480)에서 시계는 x 70~310, 정지 표지판은 x 398~582 에 있다.
 const SEEN = [0.109, 0.484, 0.622, 0.909];
 const MIRRORED = SEEN.map((v) => 1 - v).reverse();
@@ -153,6 +208,11 @@ await group('맛보기: 로딩, 카메라, 상자와 이름, 끄기', async () =
   const ink = await boxInk(page);
   check('상자 판이 창을 꼭 덮고 누르기를 가로채지 않는다', ink.fits && !ink.hidden);
   check('상자와 이름표는 종이색과 잉크색뿐이다', ink.ink > 500 && ink.paper > 500 && ink.other === 0, JSON.stringify({ ...ink, lines: undefined }));
+  await clearDraw(page);
+  await page.waitForFunction(() => window.__draw.texts.length >= 2, null, { timeout: 30000 });
+  const tags = await labels(page);
+  check('이름표에 "이름 점수%" 글을 종이색으로 실제로 그린다', tags.length === 2 && tags.map((t) => t.t.replace(/ \d+%$/, '')).sort().join(',') === '시계,정지 표지판' && tags.every((t) => /^.+ \d{2,3}%$/.test(t.t) && t.style === '#f2f4f1' && t.paper > 30), JSON.stringify(tags));
+  check('이름표는 창 안에 있고 서로 겹치지 않는다', inside(tags) && apart(tags), JSON.stringify(tags));
   const mirrored = await page.locator('.window').evaluate((w) => w.classList.contains('is-mirror'));
   check('앞카메라(가짜 장치)는 화면을 뒤집고 상자도 뒤집힌 자리에 놓인다', mirrored && near(ink.lines, MIRRORED), `${mirrored} ${ink.lines}`);
   const ratio = await page.locator('.window').evaluate((w) => w.clientWidth / w.clientHeight);
@@ -373,6 +433,124 @@ await group('맛보기: 기준 화면 5개(넘침, 첫 화면, 누르는 자리)
     check(`${tag} 사진: 가로 넘침이 없다`, await overflow(page) <= 0, await overflow(page));
     check(`${tag} 콘솔 오류가 없다`, errors.length === 0, errors.join(' | '));
     await ctx.close();
+  }
+});
+
+await group('맛보기 다듬기: 긴 이름 8개와 느림 안내가 함께여도 첫 화면', async () => {
+  for (const [w, h] of SCREENS) {
+    const narrow = w < 700;
+    const { ctx, page, errors } = await open(browser, 'taste.html', { ctxOptions: { viewport: { width: w, height: h }, hasTouch: narrow, isMobile: narrow }, setup: fakeDetect({ dets: LONG8, slow: true }) });
+    await idle(page);
+    const tag = `${w}×${h}`;
+    check(`${tag} 대기할 때에는 느림 안내를 보이지 않는다`, await page.locator('.taste .notes').isHidden());
+    await page.click('[data-act="camera-on"]');
+    await found(page, 'camera', 8);
+    await page.waitForTimeout(250);
+    const m = await page.evaluate(() => {
+      const line = document.querySelector('.now-line'); const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { y: window.scrollY, text: line.textContent, all: document.querySelector('.now-all').textContent, lines: line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight),
+        lineBottom: r('.now-line').bottom, now: r('.now').bottom, winTop: r('.window').top, winH: r('.window').height, note: document.querySelector('.note')?.textContent, noteShown: !document.querySelector('.notes').hidden, cut: document.querySelector('.now').dataset.cut ?? '' };
+    });
+    check(`${tag} 느림 안내는 카메라일 때 보인다`, m.noteShown && m.note === SLOW_TEXT);
+    check(`${tag} '지금 찾은 것' 줄은 두 줄을 넘지 않는다`, m.lines <= 2.1, `${m.lines.toFixed(2)}줄 "${m.text}"`);
+    const rest = Number((m.text.match(/ 외 (\d+)개$/) ?? [])[1] ?? 0);
+    const shown = m.text.replace(/ 외 \d+개$/, '').split(', ');
+    check(`${tag} 넘치면 앞의 이름을 적고 "외 N개"로 줄인다(이름 수 + N = 8)`, shown.length + rest === 8 && shown.every((n, i) => n === LONG8[i].name) && (rest === 0) === (m.cut === ''), m.text);
+    check(`${tag} 읽어 주는 줄에는 8개가 모두 있다`, m.all === LONG8.map((d) => d.name).join(', ') && await page.locator('.now-line').getAttribute('aria-hidden') === 'true', m.all);
+    check(`${tag} 목록에는 8개가 모두 표시된다`, (await nowOn(page)).split('|').length === 8);
+    check(`${tag} 첫 화면: 긴 이름 8개와 느림 안내가 있어도 창과 줄이 스크롤 없이 보인다`, m.y === 0 && m.winTop >= 0 && m.now <= h && m.lineBottom <= h, JSON.stringify(m));
+    await clearDraw(page);
+    await page.waitForFunction(() => window.__draw.texts.length >= 8);
+    const tags = await labels(page);
+    check(`${tag} 이름표 8개가 창 안에 있고 서로 가리지 않는다`, tags.length === 8 && inside(tags) && apart(tags) && tags.every((t) => t.paper > 20), JSON.stringify(tags.map((t) => [t.t, Math.round(t.x), Math.round(t.y), Math.round(t.w)])));
+    check(`${tag} 가로 넘침이 없다`, await overflow(page) <= 0);
+    await page.setInputFiles('.taste input[type=file]', join(FIX, 'gray-paper.png'));
+    await found(page, 'photo', 8);
+    check(`${tag} 사진을 볼 때에는 느림 안내를 보이지 않는다`, await page.locator('.taste .notes').isHidden());
+    check(`${tag} 콘솔 오류가 없다`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+});
+
+await group('맛보기 다듬기: 붙어 있는 상자의 이름표, 아주 길쭉한 사진', async () => {
+  const close = [0, 1, 2].map((i) => ({ id: 47 + i, name: ['컵', '유리잔', '그릇'][i], score: 0.9 - i * 0.1, box: { x: 0.3 + i * 0.04, y: 0.3 + i * 0.01, w: 0.3, h: 0.4 } }));
+  const { ctx, page, errors } = await open(browser, 'taste.html', { ctxOptions: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, setup: fakeDetect({ dets: close }) });
+  await idle(page);
+  await page.setInputFiles('.taste input[type=file]', join(FIX, 'gray-paper.png'));
+  await found(page, 'photo', 3);
+  let tags = await labels(page);
+  check('가까운 상자 셋: 이름표가 서로 글자를 가리지 않는다', tags.length === 3 && apart(tags) && inside(tags), JSON.stringify(tags.map((t) => [t.t, Math.round(t.x), Math.round(t.y), Math.round(t.w), Math.round(t.h)])));
+  const top = tags.find((t) => t.t.startsWith('컵'));
+  check('점수가 가장 높은 이름표는 제자리(상자 왼쪽 위 바깥)에 둔다', Math.abs(top.y + top.h - 0.3 * top.H) < 6, JSON.stringify(top));
+
+  // 20×9000: 창이 실처럼 가늘어지거나 끝없이 길어지지 않는다
+  await page.evaluate(() => { window.__fake.dets = [{ id: 85, name: '시계', score: 0.9, box: { x: 0, y: 0.4, w: 1, h: 0.2 } }]; });
+  await page.click('[data-act="close"]');
+  await clearDraw(page);
+  await pasteDrawn(page, 20, 9000);
+  await found(page, 'photo', 1);
+  await page.waitForTimeout(200);
+  let win = await page.evaluate(() => { const w = document.querySelector('.window'); const r = w.getBoundingClientRect(); return { w: r.width, h: r.height, boxed: w.classList.contains('is-boxed'), fit: getComputedStyle(document.querySelector('.window-photo')).objectFit, pw: document.querySelector('.window-photo').width, ph: document.querySelector('.window-photo').height }; });
+  check('세로로 아주 긴 사진: 창 너비 200px 이상, 높이는 화면 안', win.w >= 200 && win.h >= 150 && win.h <= 844 && win.boxed && win.fit === 'contain', JSON.stringify(win));
+  let ink = await boxInk(page);
+  check('세로로 아주 긴 사진: 상자는 창 가운데의 그림 자리에 그린다', ink.lines.length >= 1 && ink.lines.every((x) => Math.abs(x - 0.5) < 0.06) && ink.other === 0, JSON.stringify(ink.lines));
+  check('세로로 아주 긴 사진: 가로 넘침이 없다', await overflow(page) <= 0);
+
+  await page.evaluate(() => { window.__fake.dets = [{ id: 85, name: '시계', score: 0.9, box: { x: 0.4, y: 0, w: 0.2, h: 1 } }]; });
+  await page.click('[data-act="close"]');
+  await pasteDrawn(page, 9000, 20);
+  await found(page, 'photo', 1);
+  await page.waitForTimeout(200);
+  win = await page.evaluate(() => { const w = document.querySelector('.window'); const r = w.getBoundingClientRect(); return { w: r.width, h: r.height, boxed: w.classList.contains('is-boxed') }; });
+  check('가로로 아주 긴 사진: 창 높이 150px 이상, 너비는 화면 안', win.h >= 150 && win.w <= 390 && win.boxed, JSON.stringify(win));
+  tags = await labels(page);
+  check('가로로 아주 긴 사진: 이름표가 창 안에 있다', tags.length >= 1 && inside(tags.slice(-1)), JSON.stringify(tags.slice(-1)));
+  await page.click('[data-act="close"]');
+  await page.setInputFiles('.taste input[type=file]', join(FIX, 'gray-paper.png'));
+  await found(page, 'photo', 1);
+  win = await page.evaluate(() => { const w = document.querySelector('.window'); const r = w.getBoundingClientRect(); return { ratio: r.width / r.height, boxed: w.classList.contains('is-boxed') }; });
+  check('보통 사진으로 돌아오면 창이 다시 그림 비율을 따른다', !win.boxed && Math.abs(win.ratio - 1) < 0.02, JSON.stringify(win));
+  check('콘솔 오류가 없다', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+await group('맛보기 다듬기: 탐지 실패 안내, 늦게 온 카메라', async () => {
+  let a = await open(browser, 'taste.html', { setup: fakeDetect({ dets: [], fail: true }) });
+  await idle(a.page);
+  await a.page.click('[data-act="camera-on"]');
+  await a.page.waitForSelector('.taste .alert:not([hidden])');
+  check('카메라는 켜졌는데 찾다가 실패하면 카메라 탓으로 말하지 않는다', await text(a.page, '.alert-title') === '물건을 찾는 중에 문제가 생겼습니다' && (await text(a.page, '.alert-body')).includes('새로 고친'), await text(a.page, '.alert-title'));
+  check('찾다가 실패하면 카메라를 끄고 대기로 돌아간다', await liveTracks(a.page) === 0 && await a.page.locator('.taste').getAttribute('data-state') === 'idle');
+  await a.ctx.close();
+
+  // 허락을 기다리는 동안(getUserMedia 가 아직 답하지 않음) 쪽을 떠나거나 탭이 가려진 경우
+  const slowGum = (page) => page.addInitScript(() => {
+    const md = navigator.mediaDevices; const real = md.getUserMedia.bind(md);
+    md.getUserMedia = async (c) => { await new Promise((r) => { window.__allow = r; }); return real(c); };
+  });
+  for (const [how, leave] of [['쪽을 떠나면', (page) => page.evaluate(() => window.dispatchEvent(new Event('pagehide')))], ['탭이 가려지면', (page) => setHidden(page, true)]]) {
+    a = await open(browser, 'taste.html', { setup: async (page) => { await slowGum(page); await fakeDetect({ dets: LONG8.slice(0, 1) })(page); } });
+    await idle(a.page);
+    await a.page.click('[data-act="camera-on"]');
+    await a.page.waitForFunction(() => typeof window.__allow === 'function');
+    await leave(a.page);
+    await a.page.evaluate(() => window.__allow());
+    await a.page.waitForFunction(() => window.__gum.streams.length === 1);
+    await a.page.waitForTimeout(400);
+    check(`허락을 기다리는 동안 ${how} 늦게 온 카메라를 멈춘다`, await liveTracks(a.page) === 0, await liveTracks(a.page));
+    check(`허락을 기다리는 동안 ${how} 카메라 화면으로 넘어가지 않는다`, await a.page.locator('.taste').getAttribute('data-state') === 'idle' && await a.page.evaluate(() => document.querySelector('.window-video').srcObject === null));
+    if (how === '탭이 가려지면') {
+      await setHidden(a.page, false);
+      await a.page.waitForTimeout(300);
+      check('탭으로 돌아와도 스스로 켜지 않고, 다시 누르면 켜진다', await liveTracks(a.page) === 0);
+      await a.page.click('[data-act="camera-on"]');
+      await a.page.waitForFunction(() => typeof window.__allow === 'function');
+      await a.page.evaluate(() => window.__allow());
+      await found(a.page, 'camera', 1);
+      check('다시 누르면 카메라가 켜진다', await liveTracks(a.page) === 1);
+    }
+    check(`${how}: 콘솔 오류가 없다`, a.errors.length === 0, a.errors.join(' | '));
+    await a.ctx.close();
   }
 });
 

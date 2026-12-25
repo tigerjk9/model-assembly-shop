@@ -18,10 +18,22 @@ const MODEL_URL = new URL('../lib/coco-ssd/model.json', import.meta.url).href;
  * 창의 크기(px). 쓸 수 있는 너비와 높이 안에서 그림의 가로세로 비율(ratio = 가로/세로)을 지킨다.
  * 높이가 모자라면 너비를 줄인다. 너무 작아지지는 않게 한다(minH).
  */
-export function windowSize(availW, maxH, ratio, { maxW = 720, minH = 150 } = {}) {
+export function windowSize(availW, maxH, ratio, { maxW = 720, minW = 200, minH = 150 } = {}) {
   const r = ratio > 0 && Number.isFinite(ratio) ? ratio : 4 / 3;
-  const w = Math.min(availW, maxW, Math.max(minH, maxH) * r);
-  return { w: Math.floor(w), h: Math.floor(w / r) };
+  const top = Math.max(minH, maxH);
+  const wide = Math.max(1, Math.min(availW, maxW));
+  const w = Math.min(wide, top * r);
+  // 아주 길쭉한 그림(20×9000 같은)은 비율을 그대로 따르면 창이 실처럼 가늘어지거나 끝없이 길어진다.
+  // 그럴 때에는 창의 너비와 높이를 정한 범위 안에 두고, 그림은 창 안에 비율대로 담는다(imageRect).
+  return { w: Math.floor(Math.max(Math.min(minW, wide), w)), h: Math.floor(Math.min(top, Math.max(minH, w / r))) };
+}
+
+/** 창(W×H) 안에서 그림이 차지하는 자리(px). 비율(ratio = 가로/세로)을 지켜 가운데에 담는다. 상자도 이 자리에 맞춰 그린다. */
+export function imageRect(W, H, ratio) {
+  const r = ratio > 0 && Number.isFinite(ratio) ? ratio : W / H;
+  const w = Math.min(W, H * r);
+  const h = Math.min(H, w / r);
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
 
 /**
@@ -39,6 +51,40 @@ export function placeLabel(box, tw, th, W, H) {
   return { x, y: Math.max(0, y), inside };
 }
 
+const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/**
+ * 이름표 여러 개의 자리(px). 가까운 상자의 이름표가 서로 글자를 가리지 않게 한다.
+ * items: [{ box, tw, th }] 를 점수 높은 순으로. 앞의 것부터 자리를 잡고, 뒤의 것은 이미 놓인 이름표와 겹치면
+ * 상자 안쪽 위 → 상자 안쪽 아래 → 상자 아래 바깥 → 한 칸씩 아래로(다 차면 위로) 비켜 쌓는다. 그래도 자리가 없으면 가장 덜 겹치는 곳.
+ * 이름표 사이는 gap 만큼 띈다(이름표 둘레의 종이색 선이 들어갈 자리).
+ * 돌려주는 것: 같은 차례의 [{ x, y, w, h }]. 모두 창(W×H) 안이다.
+ */
+export function placeLabels(items, W, H, gap = 2) {
+  const placed = [];
+  for (const { box, tw, th } of items) {
+    const first = placeLabel(box, tw, th, W, H);
+    const x = first.x;
+    const fit = (y) => Math.max(0, Math.min(H - th, y));
+    const tries = [first.y, fit(box.y + gap), fit(box.y + box.h - th - gap), fit(box.y + box.h + gap)];
+    for (let k = 1; first.y + k * (th + gap) <= H - th; k++) tries.push(first.y + k * (th + gap));
+    for (let k = 1; first.y - k * (th + gap) >= 0; k++) tries.push(first.y - k * (th + gap));
+    for (const p of placed) { // 이미 놓인 이름표의 바로 아래와 바로 위(틈이 남아 있으면 거기에 낀다)
+      if (p.y + p.h + gap <= H - th) tries.push(p.y + p.h + gap);
+      if (p.y - th - gap >= 0) tries.push(p.y - th - gap);
+    }
+    let best = null;
+    for (const y of tries) {
+      const at = { x, y, w: tw, h: th };
+      const hit = placed.reduce((sum, p) => sum + overlap(at, { x: p.x - gap, y: p.y - gap, w: p.w + 2 * gap, h: p.h + 2 * gap }), 0);
+      if (!best || hit < best.hit) best = { at, hit };
+      if (hit === 0) break;
+    }
+    placed.push(best.at);
+  }
+  return placed;
+}
+
 /** 그리는 차례: 점수가 낮은 것부터. 겹치면 점수 높은 것이 위에 온다. */
 export const drawOrder = (dets) => [...dets].sort((a, b) => a.score - b.score);
 
@@ -47,9 +93,22 @@ export const labelText = (d) => `${d.name} ${Math.round(d.score * 100)}%`;
 
 /** '지금 찾은 것' 줄: 점수 높은 순으로 이름을 늘어놓고, 같은 것이 여럿이면 "사과 3개". 없으면 빈 글. */
 export function nowLine(dets) {
+  return nowParts(dets).map((p) => p.text).join(', ');
+}
+
+/** '지금 찾은 것' 줄의 조각: 이름마다 하나씩, 점수 높은 순. [{ text, n }] (n 은 그 이름의 상자 수) */
+export function nowParts(dets) {
   const count = new Map();
   for (const d of [...dets].sort((a, b) => b.score - a.score)) count.set(d.name, (count.get(d.name) ?? 0) + 1);
-  return [...count].map(([name, n]) => (n > 1 ? `${name} ${n}개` : name)).join(', ');
+  return [...count].map(([name, n]) => ({ text: n > 1 ? `${name} ${n}개` : name, n }));
+}
+
+/** 줄이 넘칠 때의 짧은 글: 앞의 keep 가지만 적고 나머지 상자 수를 "외 N개"로. keep 이 조각 수 이상이면 전체. */
+export function nowShort(dets, keep) {
+  const parts = nowParts(dets);
+  if (keep >= parts.length) return parts.map((p) => p.text).join(', ');
+  const rest = parts.slice(Math.max(1, keep)).reduce((sum, p) => sum + p.n, 0);
+  return `${parts.slice(0, Math.max(1, keep)).map((p) => p.text).join(', ')} 외 ${rest}개`;
 }
 
 const TEXT = {
@@ -71,6 +130,7 @@ const CAMERA_ERRORS = {
   ended: ['카메라가 끊겼습니다', '카메라 연결이 끊겼거나 허락이 풀렸습니다. 카메라 켜기를 다시 눌러 주세요.'],
   other: ['카메라를 켜지 못했습니다', '잠시 뒤 카메라 켜기를 다시 눌러 주세요. 사진 고르기는 지금도 쓸 수 있습니다.'],
 };
+const DETECT_ERROR = ['물건을 찾는 중에 문제가 생겼습니다', '카메라는 켜졌지만 기계가 그림을 살피지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.'];
 const FILE_ERRORS = {
   unreadable: ['사진으로 읽을 수 없는 파일입니다', 'jpg 나 png 같은 사진 파일을 넣어 주세요. 다른 파일로 다시 해 볼 수 있습니다.'],
   video: ['맛보기에는 사진만 넣을 수 있습니다', '영상은 넣을 수 없습니다. 사진 파일을 고르거나 카메라를 켜 주세요.'],
@@ -104,7 +164,11 @@ export function mountTaste(root) {
   let looping = false;
   let inFlight = null; // 지금 돌고 있는 탐지. 한 번에 하나만 돌린다
   let token = 0; // 늦게 끝난 비동기 일이 지금 상태를 덮지 않게 한다
+  let photoRead = 0; // 사진 읽기의 번호(읽는 동안에는 token 을 올리지 않는다)
   let cameraCount = 0;
+  let boxed = false; // 창이 그림의 비율을 따르지 못해 그림을 창 안에 담았다
+  let asking = false; // 카메라 허락을 기다리는 중
+  let nowShown = { dets: [], empty: '' }; // '지금 찾은 것' 줄에 마지막으로 적은 것(화면 너비가 바뀌면 다시 줄인다)
   let last = []; // 마지막 탐지 결과. 다음 결과가 올 때까지 상자를 그대로 둔다
   let slowRun = 0;
   let dropTimer = 0;
@@ -126,9 +190,11 @@ export function mountTaste(root) {
   const notes = h('div', { class: 'notes' });
   const look = h('div', { class: 'look' }, windowEl, fileInput, alertBox, controls, tellLine, notes);
 
-  const nowText = h('p', { class: 'now-line', text: '기계를 불러오면 시작할 수 있습니다.' });
+  // 눈에 보이는 줄은 두 줄까지만 적는다(넘치면 "외 N개"). 화면을 읽어 주는 기계에는 숨긴 줄(now-all)이 전체를 알린다.
+  const nowText = h('p', { class: 'now-line', 'aria-hidden': 'true', text: '기계를 불러오면 시작할 수 있습니다.' });
+  const nowAll = h('p', { class: 'now-all', text: '기계를 불러오면 시작할 수 있습니다.' });
   const now = h('section', { class: 'now', 'aria-label': '지금 찾은 것', 'data-found': '0' },
-    h('h2', { class: 'part-title', text: '지금 찾은 것' }), h('div', { 'aria-live': 'polite', 'aria-atomic': 'true' }, nowText));
+    h('h2', { class: 'part-title', text: '지금 찾은 것' }), h('div', { class: 'now-box' }, nowText, h('div', { 'aria-live': 'polite', 'aria-atomic': 'true' }, nowAll)));
   const care = h('p', { class: 'care', text: TEXT.care });
 
   const cells = new Map(); // COCO 번호 → 목록의 칸
@@ -187,6 +253,7 @@ export function mountTaste(root) {
       panel.replaceChildren(h('p', { class: 'panel-msg', text: '기계가 멈췄습니다' }), h('div', { class: 'panel-actions' }, btn('retry', '다시 시도', boot, 'btn-main')));
     }
     panel.hidden = mode === 'camera' || mode === 'photo';
+    notes.hidden = mode !== 'camera'; // "천천히 움직여 주세요"는 카메라를 비출 때만 뜻이 있다
     video.hidden = mode !== 'camera';
     photo.hidden = mode !== 'photo';
     windowEl.classList.toggle('is-mirror', mode === 'camera' && mirror);
@@ -212,14 +279,29 @@ export function mountTaste(root) {
 
   /** '지금 찾은 것' 줄과 80가지 목록의 표시를 고친다. 내용이 달라졌을 때만 글을 바꾼다(읽어 주는 기계가 같은 말을 되풀이하지 않게). */
   function renderNow(dets, emptyText) {
-    const line = dets.length ? nowLine(dets) : emptyText;
-    if (nowText.textContent !== line) nowText.textContent = line;
+    nowShown = { dets, empty: emptyText };
+    const full = dets.length ? nowLine(dets) : emptyText;
+    if (nowAll.textContent !== full) nowAll.textContent = full;
     now.dataset.found = String(dets.length);
+    fitNow();
     const ids = new Set(dets.map((d) => d.id));
     for (const [id, li] of cells) {
       const on = ids.has(id);
       if ((li.dataset.now === 'true') !== on) { if (on) li.dataset.now = 'true'; else delete li.dataset.now; }
     }
+  }
+
+  /** 보이는 줄을 두 줄 안에 맞춘다. 넘치면 뒤의 이름부터 덜어 "외 N개"로 적는다(전체는 80가지 목록의 표시와 숨긴 줄에 있다). */
+  function fitNow() {
+    const { dets, empty } = nowShown;
+    const set = (t) => { if (nowText.textContent !== t) nowText.textContent = t; };
+    if (!dets.length) { set(empty); delete now.dataset.cut; return; }
+    const parts = nowParts(dets).length;
+    const tall = () => { const lh = parseFloat(getComputedStyle(nowText).lineHeight); return lh > 0 && nowText.getBoundingClientRect().height > lh * 2.5; };
+    let keep = parts;
+    set(nowShort(dets, keep));
+    while (keep > 1 && tall()) { keep--; set(nowShort(dets, keep)); }
+    if (keep < parts) now.dataset.cut = String(parts - keep); else delete now.dataset.cut;
   }
 
   function clearBoxes() {
@@ -242,10 +324,11 @@ export function mountTaste(root) {
     if (!colors) { const css = getComputedStyle(el); colors = [css.getPropertyValue('--paper').trim(), css.getPropertyValue('--ink').trim()]; }
     const [paper, ink] = colors;
     const order = drawOrder(dets);
+    const im = boxed ? imageRect(W, H, ratio) : { x: 0, y: 0, w: W, h: H }; // 창 안에서 그림이 놓인 자리(길쭉한 사진은 창을 다 채우지 않는다)
     const px = order.map((d) => {
       // 선이 창 가장자리에서 잘리지 않게 4px 안쪽으로 들인다
-      const x1 = Math.max(4, d.box.x * W); const y1 = Math.max(4, d.box.y * H);
-      const x2 = Math.min(W - 4, (d.box.x + d.box.w) * W); const y2 = Math.min(H - 4, (d.box.y + d.box.h) * H);
+      const x1 = Math.max(4, im.x + d.box.x * im.w); const y1 = Math.max(4, im.y + d.box.y * im.h);
+      const x2 = Math.min(W - 4, im.x + (d.box.x + d.box.w) * im.w); const y2 = Math.min(H - 4, im.y + (d.box.y + d.box.h) * im.h);
       const x = Math.round(x1) + 0.5; const y = Math.round(y1) + 0.5; // 반 픽셀에 맞춰 선이 번지지 않게 한다
       return { x, y, w: Math.max(1, Math.round(x2 - x1)), h: Math.max(1, Math.round(y2 - y1)) };
     });
@@ -258,10 +341,14 @@ export function mountTaste(root) {
     g.font = `800 ${size}px 'SUITE', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif`;
     g.textBaseline = 'middle';
     const th = Math.round(size * 1.6);
-    order.forEach((d, i) => {
+    // 자리는 점수 높은 것부터 잡고(겹치면 낮은 것이 비킨다), 그리기는 낮은 것부터 한다(높은 것이 위에).
+    const tags = order.map((d, i) => {
       const text = labelText(d);
-      const tw = Math.min(W, Math.ceil(g.measureText(text).width) + 16);
-      const at = placeLabel({ x: px[i].x - 1.5, y: px[i].y - 1.5, w: px[i].w, h: px[i].h }, tw, th, W, H);
+      return { text, tw: Math.min(W - 4, Math.ceil(g.measureText(text).width) + 16), th, box: { x: px[i].x - 1.5, y: px[i].y - 1.5, w: px[i].w + 3, h: px[i].h + 3 } };
+    });
+    const spots = placeLabels([...tags].reverse(), W, H).reverse();
+    tags.forEach(({ text, tw }, i) => {
+      const at = spots[i];
       g.fillStyle = paper; g.fillRect(at.x - 2, at.y - 2, tw + 4, th + 4);
       g.fillStyle = ink; g.fillRect(at.x, at.y, tw, th);
       g.fillStyle = paper; g.fillText(text, at.x + 8, at.y + th / 2 + 1, tw - 16);
@@ -293,9 +380,13 @@ export function mountTaste(root) {
     let rest = win.top + window.scrollY + (now.getBoundingClientRect().bottom - win.bottom);
     if (controls.hidden) rest += 48 + gap; // 카메라를 켜면 생길 단추 줄
     for (const box of [alertBox, tellLine]) { const tall = box.hidden ? 0 : box.getBoundingClientRect().height; if (tall > 1) rest -= tall + gap; } // 잠깐 뜨는 안내는 세지 않는다
-    const size = windowSize(look.clientWidth, screenH - rest - 6, ratio);
-    el.style.setProperty('--win-w', `${size.w}px`);
-    el.style.setProperty('--ratio', String(ratio));
+    const frame = windowEl.offsetWidth - windowEl.clientWidth; // 창틀의 두께(양쪽)
+    const size = windowSize(look.clientWidth - frame, screenH - rest - 6 - frame, ratio);
+    boxed = Math.abs(size.w / size.h - ratio) > 0.03 * ratio; // 창이 그림의 비율을 따르지 못했다(아주 길쭉한 사진)
+    windowEl.classList.toggle('is-boxed', boxed);
+    el.style.setProperty('--win-w', `${size.w + frame}px`);
+    el.style.setProperty('--win-h', `${size.h + frame}px`);
+    fitNow(); // 화면 너비가 바뀌면 줄 수도 달라진다
     if (last.length || !boxes.hidden) requestAnimationFrame(() => { if (!boxes.hidden) drawBoxes(last); });
   }
   let fitQueued = false;
@@ -373,7 +464,7 @@ export function mountTaste(root) {
           const settled = job.then(() => {}, () => {}).then(() => { if (inFlight === settled) inFlight = null; });
           inFlight = settled;
           let dets;
-          try { dets = await job; } catch { if (gen === loopGen) cameraFailed('other'); return; }
+          try { dets = await job; } catch { if (gen === loopGen) detectFailed(); return; }
           if (gen !== loopGen) return;
           if (dets) {
             slowRun = performance.now() - t0 > SLOW_MS ? slowRun + 1 : 0;
@@ -415,6 +506,13 @@ export function mountTaste(root) {
     const [title, body] = CAMERA_ERRORS[code] ?? CAMERA_ERRORS.other;
     showAlert(title, body);
   }
+  /** 카메라는 켜졌는데 기계가 그림을 살피지 못했다. 카메라 탓이 아니므로 그렇게 말한다. */
+  function detectFailed() {
+    stopSources();
+    if (mode === 'camera') { setMode('idle'); setRatio(4 / 3); }
+    refresh(); resetReadout();
+    showAlert(...DETECT_ERROR);
+  }
   async function startCamera(deviceId) {
     if (!det) return;
     const mine = ++token;
@@ -425,14 +523,17 @@ export function mountTaste(root) {
     stopSources();
     if (!switching && mode !== 'idle') { setMode('idle'); refresh(); resetReadout(); }
     let s;
+    asking = true;
     try {
       // 물건을 비추는 화면이라 뒷카메라를 먼저 고른다.
       s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 640 }, height: { ideal: 480 } } });
     } catch (e) {
-      if (mine === token) cameraFailed(cameraErrorCode(e));
+      if (mine === token) { asking = false; cameraFailed(cameraErrorCode(e)); }
       return;
     }
+    // 허락을 기다리는 사이에 끄거나, 사진을 넣거나, 쪽을 떠났거나, 탭이 가려졌으면 늦게 온 스트림을 바로 멈춘다
     if (mine !== token || destroyed) { s.getTracks().forEach((t) => t.stop()); return; }
+    asking = false;
     stream = s;
     const track = s.getVideoTracks()[0];
     // 뒷카메라는 뒤집지 않는다. 앞카메라(노트북 포함)는 거울처럼 화면만 뒤집고 상자의 좌우도 거기에 맞춘다. 기계에는 뒤집지 않은 그림을 넣는다.
@@ -462,7 +563,15 @@ export function mountTaste(root) {
     await startCamera(ids[(Math.max(0, ids.indexOf(cur)) + 1) % ids.length]);
   }
 
+  /** 카메라 허락을 기다리던 것을 그만둔다. 뒤늦게 스트림이 와도 켜지 않고 멈춘다. */
+  function dropAsk() {
+    if (!asking) return false;
+    asking = false;
+    token++;
+    return true;
+  }
   function onVisibility() {
+    if (document.hidden && dropAsk()) { if (mode === 'camera') stopToIdle(); return; }
     if (mode !== 'camera') return;
     if (document.hidden) stopLoop(); else if (!looping) startLoop();
   }
@@ -481,7 +590,9 @@ export function mountTaste(root) {
     else showAlert(...(kind === 'video' ? FILE_ERRORS.video : FILE_ERRORS.unreadable));
   }
   async function openPhoto(file) {
-    const mine = ++token;
+    // 읽는 동안에는 하던 일(카메라 켜기, 앞 사진 살피기)을 건드리지 않고, 다 읽은 뒤에 번호를 올린다. 깨진 사진은 알림만 띄운다(machine.js 의 openPhoto 와 같다).
+    const before = token;
+    const read = ++photoRead;
     let img; let url;
     try {
       url = URL.createObjectURL(file);
@@ -491,10 +602,12 @@ export function mountTaste(root) {
       if (!img.naturalWidth || !img.naturalHeight) throw new Error('empty');
     } catch {
       if (url) URL.revokeObjectURL(url);
-      if (mine === token && !destroyed) showAlert(...FILE_ERRORS.unreadable);
+      if (read === photoRead && before === token && !destroyed) showAlert(...FILE_ERRORS.unreadable);
       return;
     }
-    if (mine !== token || !det || destroyed) { URL.revokeObjectURL(url); return; }
+    if (read !== photoRead || before !== token || !det || destroyed) { URL.revokeObjectURL(url); return; }
+    const mine = ++token;
+    asking = false; // 허락을 기다리던 카메라는 이 사진에 밀려난다(늦게 온 스트림은 startCamera 가 멈춘다)
     stopSources();
     try {
       // 큰 사진은 줄여서 본다(휴대폰 사진을 그대로 넣으면 계산 장치의 메모리를 많이 쓴다). 기계는 어차피 300×300 으로 줄여 본다.
@@ -568,7 +681,7 @@ export function mountTaste(root) {
     fileInput.value = '';
     takeFile(file);
   });
-  const onHide = () => { if (mode === 'camera') stopToIdle(); };
+  const onHide = () => { const was = dropAsk(); if (mode === 'camera' || was) stopToIdle(); };
   const onWide = () => { known.open = wide.matches; queueFit(); };
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('dragover', onDragOver);

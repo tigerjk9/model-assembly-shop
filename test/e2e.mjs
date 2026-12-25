@@ -1854,6 +1854,137 @@ await group('다른 종류의 모델과 예시 서비스는 소리 쪽 파일을
   await b.close();
 });
 
+// =====================================================================
+// 다듬기(M1 재검수가 남긴 것): 좁은 화면의 알림 줄 자리, 깨진 사진이 하던 일을 망가뜨리지 않기, 무음 안내를 한 번만 읽기
+await group('좁은 화면(360×640)과 48000Hz 마이크: 알림 줄은 답 쪽지 아래에 놓이고, 제목이 가장 길어도(60자, 네 줄) 쪽지 이름이 첫 화면에 들어온다', async () => {
+  const b = await chromium.launch({ args: fakeMic(SND.steady) });
+  const TITLES = [['한 줄 제목', '삐 소리 도감', 1], ['두 줄 제목', '우리 반이 함께 모은 여러 가지 삐 소리 도감', 2], ['세 줄 제목', '우리 반이 함께 모은 여러 가지 삐 소리와 교실 둘레에서 들리는 갖가지 소리를 담은 도감 첫 묶음', 3], ['네 줄 제목(60자를 띄어쓰기 없이 꽉 채움)', '가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라', 4]];
+  for (const changed of [false, true]) for (const [what, title, lines] of TITLES) {
+    // changed: 설계서의 답 이름표가 모델과 달라 '모델이 바뀐 것 같습니다' 알림까지 겹치는 경우
+    const items = changed ? [{ label: '배경 소음' }, { label: '낮은 삐' }, { label: '옛 이름표' }] : SOUND_ITEMS;
+    const { ctx, page, errors } = await openSound(b, 'TONEmodel1', toneModel(), soundSpec('TONEmodel1', { title, items }), { rate: 48000, ctxOptions: { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, permissions: ['microphone'] } });
+    await page.evaluate(() => document.fonts.ready);
+    await page.tap('[data-act="mic-on"]');
+    await page.waitForSelector('.machine[data-verdict="answer"]', { timeout: 30000 });
+    await page.waitForTimeout(250);
+    const m = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect(); const t = document.querySelector('.plate-title');
+      return { sy: window.scrollY, lines: Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)), top: Math.round(r('.window').top), side: Math.round(r('.window').width), track: Math.round(r('.gauge-track').bottom),
+        name: Math.round(r('.slip-name').bottom), slip: Math.round(r('.out-slip').bottom), notes: [...document.querySelectorAll('.note')].map((n) => n.dataset.note).join(','), noteTop: Math.round(r('.notes').top), help: Math.round(r('.gauge-help').top), over: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    const tag = `360×640 48000Hz ${what}${changed ? ' + 모델이 바뀜 알림' : ''}`;
+    notes.push(`${tag}: 제목 ${m.lines}줄, 창 ${m.side}px, 눈금 아래 끝 ${m.track}px, 쪽지 이름 아래 끝 ${m.name}px, 알림 줄 위 끝 ${m.noteTop}px`);
+    check(`${tag}: 제목이 ${lines}줄이고 알림 줄(${changed ? '둘' : '하나'})이 떠 있다`, m.lines === lines && m.notes === (changed ? 'changed,rate' : 'rate'), JSON.stringify(m));
+    check(`${tag}: 알림 줄은 답 쪽지 아래, 눈금 설명 위에 놓인다`, m.noteTop >= m.slip && m.noteTop <= m.help && m.over <= 0, JSON.stringify(m));
+    check(`${tag}: 창 위 끝과 눈금 막대가 첫 화면 안이다`, m.sy === 0 && m.top >= 0 && m.track <= 640, JSON.stringify(m));
+    check(`${tag}: 쪽지 이름의 아래 끝이 첫 화면 안이고 창은 200px 이상이다`, m.name > 0 && m.name <= 640 && m.side >= 200, JSON.stringify(m));
+    check(`${tag}: 콘솔 오류 0`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  // 넓은 화면에서는 알림 줄이 그대로 창 아래(답 쪽지와 다른 칸)에 있다
+  const wide = await openSound(b, 'TONEmodel1', toneModel(), soundSpec('TONEmodel1'), { rate: 48000, ctxOptions: { viewport: { width: 1024, height: 768 }, permissions: ['microphone'] } });
+  await wide.page.click('[data-act="mic-on"]');
+  await wide.page.waitForSelector('[data-note="rate"]', { timeout: 15000 });
+  check('폭 480px 이상에서는 알림 줄이 창 묶음 안(단추 아래)에 그대로 있다', await wide.page.evaluate(() => getComputedStyle(document.querySelector('.look')).display !== 'contents' && document.querySelector('.notes').getBoundingClientRect().top >= document.querySelector('.controls').getBoundingClientRect().bottom && document.querySelector('.notes').getBoundingClientRect().bottom <= document.querySelector('.gauge').getBoundingClientRect().top));
+  await wide.ctx.close();
+  await b.close();
+});
+
+await group('깨진 사진을 하던 일 도중에 넣어도 상태가 어긋나지 않는다(카메라 바꾸는 중, 앞 사진 판정 중, 영상 여는 중)', async () => {
+  const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream=device-count=2', '--use-fake-ui-for-media-stream'] });
+  const { ctx, page, errors } = await open(b, 'run.html', { ctxOptions: { permissions: ['camera'] }, setup: (p) => p.addInitScript(() => {
+    // getUserMedia 와 예측을 일부러 늦춰, 그 사이에 깨진 사진을 넣을 틈을 만든다
+    window.__lag = { gum: 0, predict: 0 };
+    const md = navigator.mediaDevices; const real = md.getUserMedia.bind(md);
+    md.getUserMedia = async (c) => { const s = await real(c); if (window.__lag.gum) await new Promise((r) => setTimeout(r, window.__lag.gum)); return s; };
+  }) });
+  await idle(page);
+  const BAD = [{ text: '깨진 사진', name: 'bad.png', type: 'image/png' }];
+  const dropBad = async () => fire(page, '.window', 'drop', await transfer(page, BAD));
+  const state = () => page.evaluate(() => ({ state: document.querySelector('.machine').dataset.state, live: window.__gum.streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length, video: Boolean(document.querySelector('.window-video').srcObject), src: document.querySelector('.window-video').hasAttribute('src'),
+    blobs: window.__blobs.size, alert: document.querySelector('.alert-title')?.textContent ?? '', slip: document.querySelector('.slip').dataset.kind, verdict: document.querySelector('.machine').dataset.verdict, acts: [...document.querySelectorAll('.controls button')].map((x) => x.textContent).join('|') }));
+  const UNREADABLE = '사진이나 영상으로 읽을 수 없는 파일입니다';
+  const unreadable = await page.evaluate(async () => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'b.png', { type: 'image/png' })); document.querySelector('.window').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); await new Promise((r) => setTimeout(r, 400)); return document.querySelector('.alert-title')?.textContent; });
+
+  // (가) 카메라를 바꾸는 도중
+  await page.click('[data-act="camera-on"]');
+  await page.waitForSelector('.machine[data-state="camera"]');
+  const n = await page.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').length);
+  if (n >= 2) {
+    await page.evaluate(() => { window.__lag.gum = 500; });
+    await page.click('[data-act="switch"]');
+    await page.waitForTimeout(150);
+    await dropBad();
+    await page.waitForTimeout(1500);
+    const s = await state();
+    check('카메라를 바꾸는 도중에 깨진 사진: 카메라는 그대로 바뀌어 켜져 있고(스트림 1개) 까닭을 알린다', s.state === 'camera' && s.live === 1 && s.video && s.alert === unreadable && s.blobs === 0, JSON.stringify(s));
+    await page.evaluate(() => { window.__lag.gum = 0; });
+  } else notes.push('깨진 사진 틈: 가짜 카메라가 1개뿐이라 카메라 바꾸는 도중은 확인하지 못함');
+  // 카메라를 켜는 도중(허락을 기다리는 중)
+  await page.click('[data-act="camera-off"]');
+  await page.evaluate(() => { window.__lag.gum = 500; });
+  await page.click('[data-act="camera-on"]');
+  await page.waitForTimeout(120);
+  await dropBad();
+  await page.waitForTimeout(1500);
+  let s = await state();
+  check('카메라를 켜는 도중에 깨진 사진: 카메라는 그대로 켜지고 스트림 없는 카메라 화면이 되지 않는다', s.state === 'camera' && s.live === 1 && s.video && s.alert === unreadable, JSON.stringify(s));
+  await page.evaluate(() => { window.__lag.gum = 0; });
+  await page.click('[data-act="camera-off"]');
+
+  // (나) 앞 사진을 판정하는 중: 예측을 늦춘다
+  await page.evaluate(() => { const real = tf.LayersModel.prototype.predict; window.__slowPredict = (ms) => { tf.LayersModel.prototype.predict = function predict(...a) { const out = real.apply(this, a); const data = out.data.bind(out); out.data = async () => { await new Promise((r) => setTimeout(r, ms)); return data(); }; return out; }; }; window.__fastPredict = () => { tf.LayersModel.prototype.predict = real; }; });
+  await page.evaluate(() => window.__slowPredict(700));
+  await fire(page, '.window', 'drop', await transfer(page, [APPLE_FILE]));
+  await page.waitForSelector('.machine[data-state="photo"]');
+  await page.waitForTimeout(100);
+  await dropBad();
+  await page.waitForTimeout(1800);
+  s = await state();
+  check('앞 사진을 판정하는 중에 깨진 사진: 앞 사진의 답 쪽지가 그대로 나온다(쪽지 없는 사진으로 남지 않는다)', s.state === 'photo' && s.verdict === 'answer' && s.slip === 'answer' && s.alert === unreadable && s.blobs === 0, JSON.stringify(s));
+  await page.evaluate(() => window.__fastPredict());
+  await page.click('[data-act="close"]').catch(() => {});
+
+  // (다) 영상을 여는 중
+  for (const wait of [0, 5, 20]) {
+    await fire(page, '.window', 'drop', await transfer(page, [VIDEO_FILE]));
+    await page.waitForTimeout(wait);
+    await dropBad();
+    await page.waitForSelector('.machine[data-state="video"]', { timeout: 15000 });
+    await page.waitForTimeout(600);
+    s = await state();
+    check(`영상을 여는 중(${wait}ms 뒤)에 깨진 사진: 영상은 그대로 열리고 blob 주소는 그 영상 하나뿐이다`, s.state === 'video' && s.blobs === 1 && s.src && s.alert === unreadable, JSON.stringify(s));
+    await page.locator('.controls button', { hasText: '영상 닫기' }).click();
+    s = await state();
+    check(`영상을 닫으면(${wait}ms) blob 주소가 남지 않는다`, s.state === 'idle' && s.blobs === 0 && !s.src, JSON.stringify(s));
+  }
+  // 깨진 사진 뒤에 바로 좋은 사진, 좋은 사진 뒤에 바로 깨진 사진
+  await dropBad();
+  await fire(page, '.window', 'drop', await transfer(page, [APPLE_FILE]));
+  await page.waitForSelector('.machine[data-state="photo"][data-verdict="answer"]', { timeout: 15000 });
+  s = await state();
+  check('깨진 사진 뒤에 바로 좋은 사진을 넣으면 좋은 사진을 판정하고 알림은 없다', s.slip === 'answer' && s.alert === '' && s.blobs === 0, JSON.stringify(s));
+  check('깨진 사진 틈 시험 동안 콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+  await b.close();
+});
+
+await group('소리 모델: 무음 안내는 한 곳(답 쪽지 자리)만 읽어 준다', async () => {
+  const b = await chromium.launch({ args: fakeMic(SND.silence) });
+  const { ctx, page } = await openSound(b, 'TONEmodel1', toneModel(), soundSpec('TONEmodel1'));
+  check('보통 때 안내 줄은 읽어 주는 영역(status)이다', await page.locator('.tell').getAttribute('role') === 'status' && await page.locator('.tell').getAttribute('aria-live') === null);
+  await page.click('[data-act="mic-on"]');
+  await page.waitForFunction(() => document.querySelector('.tell').textContent !== '', null, { timeout: 15000 });
+  const live = await page.evaluate(() => ({ tell: document.querySelector('.tell').getAttribute('aria-live'), slot: document.querySelector('.slot').getAttribute('aria-live'), wait: document.querySelector('.slip-wait')?.textContent }));
+  check('무음일 때 안내 줄은 읽지 않게 하고(aria-live off) 같은 말을 하는 쪽지 자리만 알린다', live.tell === 'off' && live.slot === 'polite' && live.wait === '소리가 들어오지 않습니다', JSON.stringify(live));
+  await page.click('[data-act="mic-off"]');
+  await fire(page, '.window', 'drop', await transfer(page, [APPLE_FILE]));
+  await page.waitForFunction(() => document.querySelector('.tell').textContent !== '');
+  check('다른 안내(소리 모델은 파일을 받지 않는다)는 다시 읽어 준다', await page.locator('.tell').getAttribute('aria-live') === null);
+  await ctx.close();
+  await b.close();
+});
+
 await srv.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n참고: ${notes.join(' / ')}`);

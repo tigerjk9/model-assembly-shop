@@ -196,6 +196,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   let looping = false;
   let inFlight = null; // 지금 돌고 있는 예측. 한 번에 하나만 돌린다.
   let token = 0; // 늦게 끝난 비동기 일이 지금 상태를 덮지 않게 한다
+  let photoRead = 0; // 사진 읽기의 번호(읽는 동안에는 token 을 올리지 않는다. openPhoto)
   let verdictKey = 'none';
   let found = new Set();
   let cameraCount = 0;
@@ -298,9 +299,14 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     alertBox.hidden = false;
   }
   const hideAlert = () => { alertBox.hidden = true; alertBox.replaceChildren(); };
-  const tell = (text) => { tellLine.textContent = text; };
+  /** 창 아래 안내 한 줄. quiet 이면 화면을 읽어 주는 기계에는 알리지 않는다(같은 말을 답 쪽지가 알릴 때). */
+  const tell = (text, quiet = false) => {
+    if (quiet) tellLine.setAttribute('aria-live', 'off'); else tellLine.removeAttribute('aria-live');
+    tellLine.textContent = text;
+  };
 
   // 알림 줄은 창 아래에 자리를 차지한다. 생기거나 사라질 때마다 창 크기를 다시 맞춰야 첫 화면 약속(창, 눈금, 쪽지 이름)이 지켜진다.
+  // 폭 480px 미만의 화면에서는 알림 줄을 답 쪽지 아래에 놓는다(style.css). 좁고 낮은 화면에서 알림이 쪽지 이름을 첫 화면 밖으로 밀지 않게.
   function addNote(key, text) {
     if (notes.querySelector(`[data-note="${key}"]`)) return;
     notes.append(h('p', { class: 'note', 'data-note': key, text }));
@@ -508,7 +514,8 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       if (head) last = head.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(head).paddingBottom) || 0);
     }
     let rest = win.top + window.scrollY + (last - win.bottom); // 창 위에 놓인 것과, 창 아래로 첫 화면에 들어와야 하는 것
-    const gap = parseFloat(getComputedStyle(look).rowGap) || 0;
+    // 좁은 화면에서는 look 이 칸을 만들지 않고(display: contents) 안의 것들이 몸통의 줄 간격을 따른다
+    const gap = parseFloat(getComputedStyle(getComputedStyle(look).display === 'contents' ? el.querySelector('.machine-body') : look).rowGap) || 0;
     if (controls.hidden) rest += CONTROLS_ROW + gap; // 카메라를 켜면 생길 단추 줄
     // 잠깐 떴다 사라지는 안내(오류 상자, 안내 줄)는 세지 않는다. 안내가 떠 있을 때 화면 크기가 바뀌어도 창이 줄어들지 않게.
     for (const box of [alertBox, tellLine]) { const tall = box.hidden ? 0 : box.getBoundingClientRect().height; if (tall > 1) rest -= tall + gap; }
@@ -849,7 +856,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
         if (!silent && t - quietSince >= SOUND_SILENT_AFTER) {
           silent = true;
           judge.reset();
-          tell(TELL.silent);
+          tell(TELL.silent, true); // 낭독은 답 쪽지 자리가 맡는다(둘 다 알리면 같은 말이 두 번 읽힌다)
           renderGauge(null, '소리가 들어오지 않습니다');
           settle({ kind: 'quiet', index: -1, why: 'silent' });
         }
@@ -924,8 +931,11 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   }
 
   async function openPhoto(file) {
-    // 읽기 시작할 때 번호를 받는다. 큰 사진을 읽는 사이에 카메라를 켜거나 다른 것을 넣으면 늦게 끝난 이 사진이 그 화면을 덮지 않는다.
-    const mine = ++token;
+    // 읽는 동안에는 하던 일(카메라 켜기·바꾸기, 앞 사진의 판정, 영상 열기)을 건드리지 않는다. 번호는 사진을 다 읽은 뒤에 올린다.
+    // 그래서 깨진 사진은 알림만 띄우고 끝나며, 하던 일은 그대로 이어진다(먼저 번호를 올리면 하던 일이 반쯤 된 채로 버려진다).
+    // 큰 사진을 읽는 사이에 카메라를 켜거나 다른 것을 넣었으면(번호가 달라졌거나 더 새로운 사진이 있다) 늦게 끝난 이 사진이 그 화면을 덮지 않는다.
+    const before = token;
+    const read = ++photoRead;
     let img; let url;
     try {
       url = URL.createObjectURL(file);
@@ -935,10 +945,11 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       if (!img.naturalWidth || !img.naturalHeight) throw new Error('empty');
     } catch {
       if (url) URL.revokeObjectURL(url);
-      if (mine === token && !destroyed) showAlert(...FILE_ERRORS.unreadable);
+      if (read === photoRead && before === token && !destroyed) showAlert(...FILE_ERRORS.unreadable);
       return;
     }
-    if (mine !== token || !model || destroyed) { URL.revokeObjectURL(url); return; }
+    if (read !== photoRead || before !== token || !model || destroyed) { URL.revokeObjectURL(url); return; }
+    const mine = ++token;
     stopSources();
     try {
       const side = Math.min(1040, Math.min(img.naturalWidth, img.naturalHeight));
