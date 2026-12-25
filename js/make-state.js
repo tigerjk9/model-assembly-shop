@@ -44,6 +44,18 @@ export function withModel(draft, { ref, kind, labels, link = draft.link }, guess
   return { ...draft, link, model: ref, modelKind: kind, items, quiet };
 }
 
+/** 답 칸에 직접 쓴 것이 있는가(이름표로 채운 이름과 빈 칸은 쓴 것이 아니다). */
+const hasWriting = (it, i) => Boolean(it.text.trim() || it.hint.trim() || it.do.trim() || (it.name.trim() && it.name.trim() !== emptyItem(it.label, i).name));
+
+/**
+ * 모델을 이 이름표들로 바꾸면 사라질 글: 새 모델에 같은 이름표가 없는 답 가운데 직접 쓴 것이 있는 답의 화면 이름들.
+ * 비어 있으면 묻지 않고 바꿔도 된다. 화면은 이 목록이 있으면 바꾸기 전에 먼저 묻는다.
+ */
+export function lostByModel(draft, labels) {
+  const keep = new Set(labels.slice(0, LIMITS.items).map(cleanLabel));
+  return draft.items.filter((it, i) => !keep.has(it.label) && hasWriting(it, i)).map((it) => it.name.trim() || it.label);
+}
+
 /** 고쳐 쓰려고 받은 설계서(이미 validateSpec 을 거친 것)를 쓰던 내용으로 바꾼다. 내용 쓰기 단계에서 시작한다. */
 export function draftFromSpec(spec) {
   return {

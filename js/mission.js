@@ -1,9 +1,12 @@
 // 찾기 미션의 진행: 무엇을 찾았고 무엇이 남았는지, 얼마나 걸렸는지. 화면을 모르는 순수 모듈(node --test 로 시험한다).
 // 진행은 값으로만 다룬다(함수는 받은 것을 고치지 않고 새 값을 돌려준다). 어디에도 저장하지 않는다.
 
-/** 찾을 것 목록(이름표)으로 빈 진행을 만든다. 같은 이름표가 두 번 오면 한 번만 센다. */
-export function createProgress(labels) {
-  return { targets: [...new Set(labels)], found: [], startedAt: null, doneAt: null };
+/**
+ * 찾을 것 목록으로 빈 진행을 만든다. 목록의 값은 답을 가리키는 열쇠다(화면은 답의 자리 번호를 쓴다).
+ * 이름표가 같은 답이 둘이어도 자리가 다르면 따로 센다. 그래야 목록의 줄 수와 '찾은 것 n / m'이 어긋나지 않는다.
+ */
+export function createProgress(keys) {
+  return { targets: [...new Set(keys)], found: [], startedAt: null, doneAt: null };
 }
 
 /** 시간을 재기 시작한다(카메라나 마이크를 처음 켠 때, 사진을 처음 넣은 때). 이미 재고 있으면 그대로다. */

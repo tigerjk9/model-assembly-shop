@@ -8,7 +8,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, startServer } from './server.mjs';
-import { TM, blockOutside, fakeModel, routeModel, sampleFiles, toneModel } from './fake-model.mjs';
+import { TM, blockOutside, fakeModel, poseModel, routeModel, sampleFiles, toneModel } from './fake-model.mjs';
 import { writeSounds } from '../tools/make_sounds.mjs';
 
 const require = createRequire(process.env.NODE_TOOLS || '/opt/node-tools/');
@@ -29,7 +29,7 @@ const ONLY = process.env.E2E_ONLY ? new RegExp(process.env.E2E_ONLY) : null; // 
 const group = async (title, fn) => {
   if (ONLY && !ONLY.test(title)) return;
   console.log(`\n# ${title}`);
-  try { await fn(); } catch (e) { check(`${title} (중간에 멈춤)`, false, e.message.split('\n')[0]); }
+  try { await fn(); } catch (e) { check(`${title} (중간에 멈춤)`, false, `${e.message.split('\n')[0]} ${(e.stack.match(/e2e-make\.mjs:\d+/) ?? [''])[0]}`); }
 };
 
 /** 새 쪽을 연다. 우리 서버 밖으로 가는 요청은 막고 적어 둔다. 쪽 안에서 스크립트가 끼어들어 돌았는지 보려고 표시(__xss)를 지켜본다. */
@@ -182,7 +182,7 @@ await group('내용 쓰기: 쓰는 대로 미리보기가 바뀐다(제목, 만�
   check('설명은 글자 그대로 나온다(태그가 되지 않는다)', (await text(page, '.pv .slip-text')) === '<b>굵게</b> & "따옴표"\n둘째 줄' && await page.locator('.pv b').count() === 0);
   await page.check('input[name="color-1"][value="teal"]', { force: true });
   check('색 고르기: 여덟 칸에 색 이름이 글로 적혀 있고, 고르면 미리보기와 답 묶음의 띠가 바뀐다', await page.evaluate(() => [...document.querySelectorAll('[data-item="1"] .swatch-name')].map((s) => s.textContent).join() === '빨강,주황,노랑,초록,청록,파랑,보라,분홍') && await page.locator('.pv .slip').getAttribute('data-color') === 'teal' && await page.locator('fieldset[data-item="1"]').getAttribute('data-color') === 'teal' && await page.locator('.pv .gauge').getAttribute('data-color') === 'teal');
-  check('고른 색 칸은 색 말고 모양으로도 표가 난다(잉크 테와 밑줄)', await page.evaluate(() => { const on = document.querySelector('[data-item="1"] .swatch:has(input:checked)'); const off = document.querySelector('[data-item="1"] .swatch:not(:has(input:checked))'); return getComputedStyle(on).borderTopColor === 'rgb(22, 38, 74)' && getComputedStyle(on.querySelector('.swatch-name')).textDecorationLine === 'underline' && getComputedStyle(off.querySelector('.swatch-name')).textDecorationLine === 'none'; }));
+  check('고른 색 칸은 색 말고 모양으로도 표가 난다(잉크 테와 밑줄)', await page.evaluate(() => { const on = document.querySelector('[data-item="1"] .swatch.is-on'); const off = document.querySelector('[data-item="1"] .swatch:not(.is-on)'); if (!on.querySelector('input').checked || document.querySelectorAll('[data-item="1"] .swatch.is-on').length !== 1) return false; return getComputedStyle(on).borderTopColor === 'rgb(22, 38, 74)' && getComputedStyle(on.querySelector('.swatch-name')).textDecorationLine === 'underline' && getComputedStyle(off.querySelector('.swatch-name')).textDecorationLine === 'none'; }));
   // 기준선
   await page.locator('#f-min').focus();
   for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowLeft');
@@ -241,7 +241,12 @@ await group('찾기 미션: 조립 → 링크 → 가짜 카메라로 도장이 
   await p.waitForFunction(() => document.querySelector('.gauge-name').textContent === '사과');
   check('다 찾은 뒤에 다른 답을 비춰도 끝난 화면 그대로다', (await text(p, '.now-name')) === '모두 찾았습니다');
   await p.click('[data-act="mission-again"]');
-  check('처음부터 다시: 도장이 모두 지워지고 단추는 사라지며 초점은 개수 글로', await p.locator('.target[data-found="true"]').count() === 0 && (await text(p, '.mission-count')) === '찾은 것 0 / 2' && !(await visible(p, '[data-act="mission-again"]')) && await p.evaluate(() => document.activeElement.classList.contains('mission-count')));
+  await p.waitForFunction(() => document.querySelector('.mission-now').dataset.kind === 'answer');
+  check('처음부터 다시(사과 사진이 창에 있는 채로): 새 판이 시작되고, 창에 있는 사과에는 바로 다시 도장이 찍힌다', await p.locator('.target[data-found="true"]').count() === 1 && await p.locator('.target').first().getAttribute('data-found') === 'true' && (await text(p, '.mission-count')) === '찾은 것 1 / 2' && (await text(p, '.now-name')) === '사과' && (await text(p, '.now-left')) === '남은 것 1개' && (await text(p, '.now-sub')) === '찾았습니다. 도장을 찍었습니다.' && await visible(p, '[data-act="mission-again"]'));
+  await p.setInputFiles('input[type=file]', join(FIX, 'gray-paper.png'));
+  await p.waitForSelector('.machine[data-verdict="unsure"]');
+  await p.click('[data-act="mission-again"]');
+  check('처음부터 다시(창에 답이 없을 때): 도장이 모두 지워지고 단추는 사라지며 초점은 개수 글로', await p.locator('.target[data-found="true"]').count() === 0 && (await text(p, '.mission-count')) === '찾은 것 0 / 2' && !(await visible(p, '[data-act="mission-again"]')) && await p.evaluate(() => document.activeElement.classList.contains('mission-count')) && (await text(p, '.now-name')) === '모르겠어요');
   // 영상으로도 찍힌다
   await p.setInputFiles('input[type=file]', join(FIX, 'apple-then-orange.webm'));
   await p.waitForSelector('.mission-now[data-kind="done"]', { timeout: 30000 });
@@ -557,7 +562,7 @@ await group('악성 설계서와 악성 보관 내용: 스크립트 실행 0, �
 await group('키보드만으로 4단계 완주, 초점이 보인다', async () => {
   const { ctx, page, errors } = await open(browser, 'make.html', { ctxOptions: { permissions: ['camera', 'clipboard-read', 'clipboard-write'] } });
   const focusText = () => page.evaluate(() => (document.activeElement.textContent || document.activeElement.id || '').trim().slice(0, 30));
-  const ringed = () => page.evaluate(() => { const a = document.activeElement; const box = a.closest('label') ?? a; const s = getComputedStyle(a.matches('input[type=radio]') ? box : a); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; });
+  const ringed = () => page.evaluate(() => { const a = document.activeElement; const box = a.closest('label') ?? a; if (a.matches('input[type=radio]') && !box.classList.contains('is-focus')) return false; const s = getComputedStyle(a.matches('input[type=radio]') ? box : a); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; });
   /** 탭을 눌러 가며 조건에 맞는 것에 초점이 올 때까지 간다. */
   const tabTo = async (test, max = 120) => { for (let i = 0; i < max; i++) { await page.keyboard.press('Tab'); if (await page.evaluate(test)) return true; } return false; };
   let rings = [];
@@ -669,7 +674,7 @@ await group('실행기 첫 화면(미션, 안내원): 카메라를 켠 직후 �
   }
 });
 
-await group('자세 모델과 답이 많은 모델에서도 두 틀이 선다(가짜 모델)', async () => {
+await group('답이 많은 모델에서도 두 틀이 선다(가짜 모델, 답 12개)', async () => {
   const labels = Array.from({ length: 12 }, (_, i) => `풀꽃 ${i + 1}`);
   for (const kind of ['mission', 'guide']) {
     const spec = { v: 1, kind, title: '풀꽃 열두 가지', by: '', model: 'tm:LONG12abcd', min: 0.9, unsure: '', goal: '화단에서 풀꽃 열두 가지를 찾아라', items: labels.map((label, i) => ({ label, hint: `실마리 ${i + 1}`, do: `할 일 ${i + 1}` })) };
@@ -682,6 +687,173 @@ await group('자세 모델과 답이 많은 모델에서도 두 틀이 선다(�
     check(`답 12개 ${kind}: 가로 넘침 0, 콘솔 오류 0`, await overflow(page) <= 0 && errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
+});
+
+await group('미션 처음부터 다시: 카메라가 같은 것을 계속 비추고 있어도 새 판에서 도장이 다시 찍힌다(답 2개, 답 1개)', async () => {
+  const two = { v: 1, kind: 'mission', title: '과일 찾기', by: '', model: 'sample', min: 0.9, unsure: '', goal: '', items: [{ label: '사과' }, { label: '오렌지' }] };
+  const a = await open(browser, `run.html#s=${rawLink(two)}`);
+  await idle(a.page);
+  await a.page.click('[data-act="camera-on"]');
+  await a.page.waitForSelector('.target[data-found="true"]', { timeout: 30000 });
+  await a.page.setInputFiles('input[type=file]', join(FIX, 'orange.png'));
+  await a.page.waitForSelector('.mission-now[data-kind="done"]');
+  await a.page.click('.controls [data-act="camera-on"]');
+  await a.page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'camera' && document.querySelector('.gauge-name').textContent === '사과' && document.querySelector('.gauge').dataset.over === 'true', null, { timeout: 30000 });
+  await a.page.waitForTimeout(1500); // 판정이 사과로 자리 잡을 때까지
+  check('다 찾은 뒤 카메라가 사과를 비추고 있다(끝난 화면)', (await text(a.page, '.now-name')) === '모두 찾았습니다');
+  await a.page.click('[data-act="mission-again"]');
+  check('카메라가 사과를 계속 비추는 채로 처음부터 다시: 누른 그 자리에서 사과 도장이 다시 찍힌다', await a.page.locator('.target').first().getAttribute('data-found') === 'true' && await a.page.locator('.target[data-found="true"]').count() === 1 && (await text(a.page, '.mission-count')) === '찾은 것 1 / 2' && (await text(a.page, '.now-name')) === '사과' && (await text(a.page, '.now-left')) === '남은 것 1개');
+  await a.page.waitForTimeout(1500);
+  check('그 뒤에도 그대로다(지금 줄이 비어 있거나 멈춰 있지 않다)', (await text(a.page, '.now-name')) === '사과' && await a.page.locator('.target[data-found="true"]').count() === 1);
+  check('콘솔 오류 0', a.errors.length === 0, a.errors.join(' | '));
+  await a.ctx.close();
+
+  const one = { v: 1, kind: 'mission', title: '하나 찾기', by: '', model: 'tm:ONEans0001', min: 0.9, unsure: '', goal: '', items: [{ label: '하나' }] };
+  const b = await open(browser, `run.html#s=${rawLink(one)}`, { setup: (p) => routeModel(p, 'ONEans0001', fakeModel({ labels: ['하나'], hot: 0 })) });
+  await idle(b.page);
+  await b.page.click('[data-act="camera-on"]');
+  await b.page.waitForSelector('.mission-now[data-kind="done"]', { timeout: 30000 });
+  await b.page.waitForTimeout(2500);
+  await b.page.evaluate(() => { window.__stamps = 0; document.addEventListener('animationstart', (e) => { if (e.animationName === 'stamp-in') window.__stamps += 1; }); });
+  await b.page.click('[data-act="mission-again"]');
+  check('답이 하나뿐인 미션: 처음부터 다시를 누르면 새 판이 시작되고, 비추고 있는 답으로 바로 다시 끝난다', (await text(b.page, '.now-name')) === '모두 찾았습니다' && (await text(b.page, '.mission-count')) === '찾은 것 1 / 1' && await visible(b.page, '[data-act="mission-again"]') && await b.page.evaluate(() => document.activeElement.dataset.act === 'mission-again') && await b.page.waitForFunction(() => window.__stamps === 1).then(() => true) && /걸린 시간 1초/.test(await text(b.page, '.now-sub')));
+  await b.page.setInputFiles('input[type=file]', join(FIX, 'apple.png'));
+  await b.page.waitForSelector('.machine[data-state="photo"]');
+  await b.page.click('[data-act="mission-again"]');
+  check('사진을 넣은 상태에서도 같다', (await text(b.page, '.now-name')) === '모두 찾았습니다' && await b.page.locator('.target[data-found="true"]').count() === 1);
+  check('콘솔 오류 0', b.errors.length === 0, b.errors.join(' | '));
+  await b.ctx.close();
+});
+
+await group('모델이 바뀐 링크(미션, 안내원): 그대로 있는 답의 실마리와 할 일이 남는다. 이름표가 같은 답이 둘이어도 개수가 맞는다', async () => {
+  const items = [{ label: '페트병', hint: '투명하고 가벼워요', do: '상표를 떼고 플라스틱 통에', text: '페트병 설명' }, { label: '캔', hint: '단단하고 차가워요', do: '헹궈서 캔 통에' }];
+  const base = { v: 1, title: '분리배출', by: '', model: 'tm:CHANGED001', min: 0.9, unsure: '', goal: '', items };
+  for (const [what, labels, hot] of [['답이 늘었다', ['페트병', '캔', '종이'], 0], ['순서가 바뀌었다', ['캔', '페트병'], 1], ['답이 줄었다', ['페트병'], 0]]) {
+    for (const kind of ['mission', 'guide']) {
+      const { ctx, page, errors } = await open(browser, `run.html#s=${rawLink({ ...base, kind })}`, { setup: (p) => routeModel(p, 'CHANGED001', fakeModel({ labels, hot })) });
+      await idle(page);
+      await page.setInputFiles('input[type=file]', join(FIX, 'apple.png'));
+      await page.waitForSelector('.machine[data-verdict="answer"]');
+      const noted = await page.locator('[data-note="changed"]').count() === 1;
+      if (kind === 'mission') {
+        const hints = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.target')].map((t) => [t.querySelector('.target-name').textContent, t.querySelector('.target-hint')?.textContent ?? ''])));
+        check(`미션, ${what}: 모델이 바뀌었다고 알리고, 그대로 있는 답의 실마리가 남는다`, noted && Object.keys(hints).join('|') === labels.join('|') && hints['페트병'] === '투명하고 가벼워요' && (!labels.includes('캔') || hints['캔'] === '단단하고 차가워요') && (hints['종이'] ?? '') === '' && (labels.length === 1 ? (await text(page, '.now-name')) === '모두 찾았습니다' : (await text(page, '.now-name')) === '페트병' && (await text(page, '.now-text')) === '페트병 설명') && errors.length === 0, JSON.stringify(hints));
+      } else {
+        check(`안내원, ${what}: 모델이 바뀌었다고 알리고, 그대로 있는 답의 할 일이 남는다`, noted && (await text(page, '.board-name')) === '페트병' && (await text(page, '.board-do')) === '상표를 떼고 플라스틱 통에' && (await text(page, '.board-text')) === '페트병 설명' && errors.length === 0, await text(page, '.board-do'));
+      }
+      await ctx.close();
+    }
+  }
+  const dup = { v: 1, kind: 'mission', title: '공과 컵', by: '', model: 'tm:DUPlabel01', min: 0.9, unsure: '', goal: '', items: [{ label: '공' }, { label: '공' }, { label: '컵' }] };
+  const { ctx, page, errors } = await open(browser, `run.html#s=${rawLink(dup)}`, { setup: (p) => routeModel(p, 'DUPlabel01', fakeModel({ labels: ['공', '공', '컵'], hot: 0 })) });
+  await idle(page);
+  check('이름표가 같은 답이 둘: 목록은 세 줄이고 찾은 것 0 / 3, 남은 것 3개', await page.locator('.target').count() === 3 && (await text(page, '.mission-count')) === '찾은 것 0 / 3' && (await text(page, '.now-left')) === '남은 것 3개');
+  await page.setInputFiles('input[type=file]', join(FIX, 'apple.png'));
+  await page.waitForSelector('.target[data-found="true"]');
+  check('첫째 답이 나오면 도장은 그 줄 하나에만 찍히고 개수가 맞는다(찾은 것 1 / 3, 남은 것 2개)', await page.locator('.target[data-found="true"]').count() === 1 && await page.locator('.target').first().getAttribute('data-found') === 'true' && (await text(page, '.mission-count')) === '찾은 것 1 / 3' && (await text(page, '.now-left')) === '남은 것 2개' && errors.length === 0);
+  await ctx.close();
+});
+
+await group('자세 모델에서도 두 틀이 선다(가짜 자세 모델, 직접 그린 사람 모양 그림)', async () => {
+  for (const kind of ['mission', 'guide']) {
+    const spec = { v: 1, kind, title: '몸짓', by: '', model: 'tm:POSEframe1', min: 0.9, unsure: '', goal: '두 자세를 해 보자', items: [{ label: '서기', hint: '곧게 서요', do: '허리를 펴고 서기', text: '선 자세' }, { label: '앉기', do: '의자에 앉기' }] };
+    const { ctx, page, errors } = await open(browser, `run.html#s=${rawLink(spec)}`, { setup: (p) => routeModel(p, 'POSEframe1', poseModel({ hot: 0 })) });
+    await idle(page);
+    check(`자세 모델 ${kind}: 눈금 설명이 그 틀의 말이다`, (await text(page, '.gauge-help')).includes(kind === 'mission' ? '도장이 찍힙니다' : '안내판에 할 일이 나옵니다') && (await text(page, '.limit')).includes('2가지 자세만'));
+    await page.setInputFiles('input[type=file]', join(FIX, 'person.png'));
+    await page.waitForSelector('.machine[data-verdict="answer"]', { timeout: 60000 });
+    if (kind === 'mission') check('자세 모델 미션: 사람 모양 그림에서 서기를 찾아 도장이 찍힌다', await page.locator('.target').first().getAttribute('data-found') === 'true' && (await text(page, '.now-name')) === '서기' && (await text(page, '.mission-count')) === '찾은 것 1 / 2');
+    else check('자세 모델 안내원: 서기의 할 일이 안내판에 나온다', (await text(page, '.board-do')) === '허리를 펴고 서기' && (await text(page, '.board-name')) === '서기');
+    await page.setInputFiles('input[type=file]', join(FIX, 'apple.png'));
+    await page.waitForSelector('.machine[data-verdict="unsure"]', { timeout: 60000 });
+    check(`자세 모델 ${kind}: 사람이 안 보이면 모름이고 그 까닭을 말한다`, (await text(page, kind === 'mission' ? '.now-sub' : '.board-text')).includes('사람') && errors.length === 0, `${await text(page, kind === 'mission' ? '.now-sub' : '.board-text')} ${errors.join(' | ')}`);
+    await ctx.close();
+  }
+});
+
+await group('모델 바꾸기: 버려질 글이 있으면 먼저 묻는다. 그만두면 아무것도 바뀌지 않고, 이름표가 같은 답의 글은 지킨다', async () => {
+  const { ctx, page, errors } = await open(browser, 'make.html', { setup: async (p) => { await routeModel(p, 'MODELaaaa1', fakeModel({ labels: ['페트병', '캔'] })); await routeModel(p, 'MODELbbbb1', fakeModel({ labels: ['고양이', '캔'] })); await routeModel(p, 'MODELcccc1', fakeModel({ labels: ['새', '물고기'] })); } });
+  const put = async (id) => { await page.fill('#model-link', `${TM}${id}/`); await page.click('#model-go'); };
+  const saved = async () => { await page.waitForTimeout(350); return page.evaluate((k) => localStorage.getItem(k), DRAFT_KEY); };
+  const texts = (raw) => JSON.parse(raw).items.map((i) => `${i.label}:${i.text}`).join('|');
+  await put('MODELaaaa1');
+  await page.waitForSelector('#model-found:not([hidden])');
+  await page.click('#model-found [data-go="2"]');
+  await page.click('#step-2 [data-go="3"]');
+  await page.fill('#f-title', '분리배출 도감');
+  await page.fill('#f-item-0-text', '내가 열심히 쓴 설명');
+  await page.fill('#f-item-1-text', '캔 설명');
+  // 1) 모델 확인하기로 다른 모델
+  await page.click('.rail-step[data-step="1"]');
+  const before = await saved();
+  check('쓴 내용이 보관돼 있다', texts(before) === '페트병:내가 열심히 쓴 설명|캔:캔 설명');
+  await put('MODELbbbb1');
+  await page.waitForSelector('#incoming:not([hidden])');
+  check('다른 모델을 넣으면 바꾸기 전에 묻는다: 무엇이 사라지는지 이름을 대고, 초점은 그만두기에 있다', (await text(page, '#incoming .alert-title')) === '모델을 바꾸면 쓴 글이 사라집니다' && (await text(page, '#incoming .alert-body')).includes("없는 답이 1개 있습니다: '페트병'") && (await text(page, '#incoming .alert-body')).includes('이름표가 같은 답에 쓴 글과 제목, 만든 사람은 그대로 둡니다') && await page.evaluate(() => document.activeElement.id === 'swap-no') && await page.locator('#incoming').evaluate((b) => b.getAttribute('role') === 'alert'));
+  check('묻는 동안에는 아무것도 바뀌지 않았다(보관한 것도 그대로)', (await saved()) === before && (await text(page, '#model-found-labels')) === '페트병캔');
+  await page.click('#swap-no');
+  check('그만두기: 쓰던 내용도 보관한 것도 그대로이고, 링크 칸은 쓰던 모델의 링크로 돌아간다', (await saved()) === before && !(await visible(page, '#incoming')) && await page.inputValue('#model-link') === `${TM}MODELaaaa1/` && (await text(page, '#model-found-labels')) === '페트병캔' && await page.evaluate(() => document.activeElement.id === 'model-link'));
+  await page.click('.rail-step[data-step="3"]');
+  check('내용 쓰기에 쓴 글이 그대로 있다', await page.inputValue('#f-item-0-text') === '내가 열심히 쓴 설명' && await page.inputValue('#f-item-1-text') === '캔 설명');
+
+  // 2) 예시 모델로 해 보기
+  await page.click('.rail-step[data-step="1"]');
+  check('단계를 오간 것 말고는 보관한 것이 그대로다', (await saved()) === before);
+  await page.click('#model-sample');
+  await page.waitForSelector('#incoming:not([hidden])');
+  check('예시 모델로 해 보기도 먼저 묻는다(사라질 답 둘)', (await text(page, '#incoming .alert-body')).includes("없는 답이 2개 있습니다: '페트병', '캔'") && (await saved()) === before && await stepNow(page) === 1);
+  await page.click('#swap-no');
+  check('그만두기: 그대로다', (await saved()) === before && await page.locator('#model-sample').isEnabled() && await page.evaluate(() => document.activeElement.id === 'model-sample'));
+
+  // 3) 들머리에서 온 #tm=
+  await page.click('.rail-step[data-step="3"]');
+  await page.waitForTimeout(350);
+  const before3 = await page.evaluate((k) => localStorage.getItem(k), DRAFT_KEY);
+  await page.goto('about:blank');
+  await page.goto(`${URL0}make.html#tm=MODELcccc1`);
+  await page.waitForSelector('#incoming:not([hidden])');
+  check('들머리에서 다른 모델을 들고 와도 먼저 묻는다', (await text(page, '#incoming .alert-body')).includes("'페트병', '캔'") && texts(await saved()) === texts(before3));
+  await page.click('#swap-no');
+  check('그만두기: 쓰던 단계(내용 쓰기)로 돌아가고 글이 그대로다', await stepNow(page) === 3 && await page.inputValue('#f-item-0-text') === '내가 열심히 쓴 설명' && texts(await saved()) === texts(before3) && JSON.parse(await saved()).model === 'tm:MODELaaaa1');
+
+  // 4) 바꾸기를 고르면: 이름표가 같은 답의 글은 지킨다
+  await page.click('.rail-step[data-step="1"]');
+  await put('MODELbbbb1');
+  await page.waitForSelector('#incoming:not([hidden])');
+  await page.click('#swap-yes');
+  await page.waitForFunction(() => document.getElementById('model-found-labels').textContent === '고양이캔');
+  check('모델 바꾸기: 새 모델이 끼워지고, 이름표가 같은 캔의 글과 제목은 남고, 없어진 답의 글만 지워진다', texts(await saved()) === '고양이:|캔:캔 설명' && JSON.parse(await saved()).title === '분리배출 도감' && JSON.parse(await saved()).model === 'tm:MODELbbbb1' && !(await visible(page, '#incoming')));
+  // 5) 버려질 글이 없으면 묻지 않는다
+  await put('MODELcccc1');
+  await page.waitForSelector('#incoming:not([hidden])');
+  await page.click('#swap-yes');
+  await page.waitForFunction(() => document.getElementById('model-found-labels').textContent === '새물고기');
+  await put('MODELaaaa1');
+  await page.waitForFunction(() => document.getElementById('model-found-labels').textContent === '페트병캔');
+  check('쓴 글이 없는 답만 사라질 때는 묻지 않고 바꾼다', !(await visible(page, '#incoming')) && texts(await saved()) === '페트병:|캔:');
+  check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+await group('고쳐서 내 것 만들기: 모델의 답이 바뀐 서비스를 가져오면 맞지 않는 답의 글을 말없이 버리지 않는다', async () => {
+  const src = { v: 1, kind: 'guide', title: '분리배출 안내원', by: '', model: 'tm:CHANGED002', min: 0.9, unsure: '', items: [{ label: '페트병', do: '상표 떼기', text: '페트병 설명' }, { label: '캔', do: '헹구기' }] };
+  const { ctx, page, errors } = await open(browser, `make.html#s=${rawLink(src)}`, { setup: (p) => routeModel(p, 'CHANGED002', fakeModel({ labels: ['캔', '종이'] })) });
+  await page.waitForSelector('#incoming:not([hidden])');
+  check('지금 모델에 없는 답을 대고 먼저 묻는다', (await text(page, '#incoming .alert-title')) === '이 서비스의 모델이 바뀌었습니다' && (await text(page, '#incoming .alert-body')).includes("지금 모델에는 없는 답이 1개 있습니다: '페트병'") && await page.inputValue('#f-item-0-do') === '상표 떼기' && await page.evaluate(() => document.activeElement.id === 'swap-no'));
+  await page.click('#swap-no');
+  check('쓴 글 그대로 두기: 가져온 답과 글이 그대로 남는다', await page.locator('fieldset.item').count() === 2 && await page.inputValue('#f-item-0-do') === '상표 떼기' && await page.inputValue('#f-item-0-text') === '페트병 설명' && (await text(page, '[data-item="0"] .item-label')) === '모델의 이름표: 페트병');
+  await page.goto('about:blank');
+  await page.evaluate(() => 0);
+  await page.goto(`${URL0}make.html`);
+  await page.click('#reset'); await page.click('#reset-yes');
+  await page.goto('about:blank');
+  await page.goto(`${URL0}make.html#s=${rawLink(src)}`);
+  await page.waitForSelector('#incoming:not([hidden])');
+  await page.click('#swap-yes');
+  await page.waitForFunction(() => document.querySelector('[data-item="1"] .item-label')?.textContent === '모델의 이름표: 종이');
+  check('지금 모델에 맞추기: 답이 지금 모델의 것이 되고, 그대로 있는 캔의 할 일은 남는다', (await text(page, '[data-item="0"] .item-label')) === '모델의 이름표: 캔' && await page.inputValue('#f-item-0-do') === '헹구기' && await page.inputValue('#f-item-1-do') === '');
+  check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
 });
 await browser.close();
 

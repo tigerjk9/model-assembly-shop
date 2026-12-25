@@ -29,7 +29,8 @@ export function resolveItems(spec, labels) {
     changed: true,
     items: clean.map((label, i) => {
       const it = byLabel.get(label);
-      return { label, name: it?.name || label || `답 ${i + 1}`, text: it?.text ?? '', color: colorOf(it, i) };
+      // 그대로 있는 답은 쓴 것을 모두 옮긴다(이름, 설명, 색, 찾기 미션의 실마리, 안내원의 할 일). 순서만 바뀌어도, 답이 늘거나 줄어도 그렇다.
+      return { label, name: it?.name || label || `답 ${i + 1}`, text: it?.text ?? '', color: colorOf(it, i), ...(it?.hint ? { hint: it.hint } : {}), ...(it?.do ? { do: it.do } : {}) };
     }),
   };
 }

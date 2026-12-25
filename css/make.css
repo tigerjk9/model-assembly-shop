@@ -81,11 +81,12 @@ legend { padding: 0; }
   padding: 12px; border: var(--line) dashed var(--ink); cursor: pointer;
 }
 .kind > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.kind:has(> input:checked) { padding: 10px; border: var(--frame) solid var(--ink); }
-.kind:has(> input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* 고른 것(.is-on)과 키보드 초점(.is-focus)은 js/make.js 가 label 에 붙인다. :has() 가 없는 브라우저에서도 보이게 하려는 것이다. */
+.kind.is-on { padding: 10px; border: var(--frame) solid var(--ink); }
+.kind.is-focus { outline: 3px solid var(--ink); outline-offset: 3px; }
 .kind-words { display: grid; gap: 4px; min-width: 0; }
 .kind-name { font-weight: 800; font-size: 1.2em; line-height: 1.3; }
-.kind:has(> input:checked) .kind-name::after { content: '고름'; display: inline-block; margin-left: 10px; padding: 0 8px; background: var(--ink); color: var(--paper); font-size: 0.7em; vertical-align: 0.15em; }
+.kind.is-on .kind-name::after { content: '고름'; display: inline-block; margin-left: 10px; padding: 0 8px; background: var(--ink); color: var(--paper); font-size: 0.7em; vertical-align: 0.15em; }
 .kind-line { font-size: 0.95em; line-height: 1.5; }
 
 .kpic { display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 7%; aspect-ratio: 16 / 10; padding: 7%; border: var(--line) solid var(--ink); background: var(--paper); }
@@ -134,9 +135,9 @@ legend { padding: 0; }
 }
 .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 /* 고른 칸: 잉크 굵은 테와 안쪽 종이색 테, 글자에 밑줄(색 말고 모양으로도 알 수 있게) */
-.swatch:has(input:checked) { border-color: var(--ink); outline: 2px solid var(--paper); outline-offset: -7px; }
-.swatch:has(input:checked) .swatch-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.swatch:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.swatch.is-on { border-color: var(--ink); outline: 2px solid var(--paper); outline-offset: -7px; }
+.swatch.is-on .swatch-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.swatch.is-focus { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 /* 기준선 막대: 눈금자처럼 각진 잉크 선과 손잡이 */
 .min-out { font-weight: 800; font-size: 1.3em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -205,8 +206,8 @@ legend { padding: 0; }
 .chips { clear: both; display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { position: relative; display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 6px 14px; border: var(--line) dashed var(--ink); font-weight: 700; line-height: 1.3; cursor: pointer; overflow-wrap: anywhere; }
 .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.chip:has(input:checked) { border-style: solid; background: var(--ink); color: var(--paper); }
-.chip:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.chip.is-on { border-style: solid; background: var(--ink); color: var(--paper); }
+.chip.is-focus { outline: 3px solid var(--ink); outline-offset: 3px; }
 .pv-try { display: grid; gap: 6px; justify-items: start; }
 .btn[aria-disabled='true'] { border-style: dashed; cursor: not-allowed; }
 @media (hover: hover) {

@@ -54,15 +54,17 @@ function missionFrame(spec, { H }) {
   const board = h('section', { class: 'mission-list', 'aria-label': '찾을 것 목록' },
     h('div', { class: 'mission-head' }, h(H(1), { class: 'part-title', text: '찾을 것' }), count, again), list);
 
-  const targets = () => items.filter((_, i) => i !== quiet);
+  // 찾을 것은 답의 자리 번호로 센다(이름표가 같은 답이 둘이어도 줄마다 따로 센다).
+  const targets = () => items.map((_, i) => i).filter((i) => i !== quiet);
 
-  function renderList(freshLabel = null, still = false) {
+  function renderList(freshIndex = -1, still = false) {
     const list2 = targets();
     count.textContent = `찾은 것 ${progress.found.length} / ${list2.length}`;
     again.hidden = progress.found.length === 0;
-    list.replaceChildren(...list2.map((it) => {
-      const got = progress.found.includes(it.label);
-      const mark = h('span', { class: `stamp${got && !still && it.label === freshLabel ? ' is-new' : ''}`, text: got ? '찾음' : '아직' });
+    list.replaceChildren(...list2.map((i) => {
+      const it = items[i];
+      const got = progress.found.includes(i);
+      const mark = h('span', { class: `stamp${got && !still && i === freshIndex ? ' is-new' : ''}`, text: got ? '찾음' : '아직' });
       return h('li', { class: 'target', 'data-color': it.color, 'data-found': got ? 'true' : 'false' },
         h('div', { class: 'target-words' }, h('p', { class: 'target-name', text: it.name }), it.hint ? h('p', { class: 'target-hint', text: it.hint }) : null),
         mark);
@@ -111,21 +113,25 @@ function missionFrame(spec, { H }) {
   }
 
   function restart() {
-    progress = createProgress(targets().map((it) => it.label));
-    if (isActive(lastCtx)) progress = begin(progress, clock());
+    progress = createProgress(targets());
     renderList();
-    renderNow({ kind: 'none', index: -1 }, lastCtx);
-    // 단추가 사라지므로 키보드 초점을 바로 옆의 개수 글로 옮겨 둔다.
-    count.setAttribute('tabindex', '-1');
-    count.focus({ preventScroll: true });
+    // 지금 비추고 있는 것(또는 넣어 둔 사진)을 새 판에서 바로 다시 본다. 기계는 판정이 바뀔 때만 알려 주므로,
+    // 여기서 다시 보지 않으면 같은 것을 계속 비추는 동안에는 도장이 찍히지 않는다.
+    render(lastV, lastCtx);
+    // 단추가 사라졌으면 키보드 초점을 바로 옆의 개수 글로 옮겨 둔다. 바로 다시 도장이 찍혀 단추가 남았으면 초점도 단추에 둔다.
+    if (again.hidden) {
+      count.setAttribute('tabindex', '-1');
+      count.focus({ preventScroll: true });
+    } else again.focus({ preventScroll: true });
   }
 
   function setItems(next, q = -1) {
-    items = next; quiet = q;
+    const before = items;
     const keep = progress.found;
-    progress = createProgress(targets().map((it) => it.label));
-    // 모델을 다시 불러와도(다시 시도) 이미 찍은 도장은 그대로 둔다.
-    for (const label of keep) progress = stamp(progress, label, clock()).progress;
+    items = next; quiet = q;
+    progress = createProgress(targets());
+    // 모델을 다시 불러와도(다시 시도) 이미 찍은 도장은 그대로 둔다. 그 자리의 답이 같은 이름표일 때만이다.
+    for (const i of keep) if (items[i] && before[i] && items[i].label === before[i].label) progress = stamp(progress, i, clock()).progress;
     renderList(null, true);
     renderNow(lastV, lastCtx);
   }
@@ -136,9 +142,9 @@ function missionFrame(spec, { H }) {
     if (isActive(ctx)) progress = begin(progress, t);
     let fresh = false;
     if (v.kind === 'answer' && items[v.index] && v.index !== quiet) {
-      const r = stamp(progress, items[v.index].label, t);
+      const r = stamp(progress, v.index, t);
       progress = r.progress; fresh = r.fresh;
-      if (fresh) renderList(items[v.index].label, ctx.still);
+      if (fresh) renderList(v.index, ctx.still);
     }
     renderNow(v, ctx, fresh);
   }

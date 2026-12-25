@@ -104,7 +104,7 @@ test('부호화 왕복: 미션과 안내원 설계서가 압축과 비압축 모
 // ---------- 찾기 미션의 진행
 test('미션 진행: 처음에는 아무것도 못 찾았고 시간도 재지 않는다', () => {
   const p = createProgress(['사과', '오렌지', '사과']);
-  assert.deepEqual(p.targets, ['사과', '오렌지']); // 같은 이름표는 한 번만
+  assert.deepEqual(p.targets, ['사과', '오렌지']); // 같은 열쇠는 한 번만(화면은 답의 자리 번호를 열쇠로 써서 이름표가 같은 답도 따로 센다)
   assert.equal(remaining(p), 2);
   assert.equal(isDone(p), false);
   assert.equal(elapsed(p), null);
@@ -163,4 +163,65 @@ test('걸린 시간을 읽기 쉬운 말로 적는다', () => {
   assert.equal(elapsedText(65000), '1분 5초');
   assert.equal(elapsedText(720000), '12분');
   assert.equal(elapsedText(3725000), '62분 5초');
+});
+
+// ---------- 모델이 바뀐 링크: 그대로 있는 답에 쓴 것은 남는다
+import { resolveItems } from '../js/machine.js';
+
+const written = (kind) => validateSpec({
+  v: 1, kind, title: '분리배출', by: '', model: 'tm:abcdef123', min: 0.9, unsure: '', goal: '찾아라',
+  items: [
+    { label: '페트병', name: '투명 페트병', text: '페트병 설명', color: 'blue', hint: '투명하고 가벼워요', do: '상표를 떼고 플라스틱 통에' },
+    { label: '캔', name: '캔', text: '캔 설명', color: 'pink', hint: '단단하고 차가워요', do: '헹궈서 캔 통에' },
+  ],
+});
+const extra = (kind) => (kind === 'mission' ? 'hint' : 'do');
+const other = (kind) => (kind === 'mission' ? 'do' : 'hint');
+
+for (const kind of ['mission', 'guide']) {
+  const key = extra(kind);
+  const spec = written(kind);
+  const [pet, can] = spec.items;
+
+  test(`모델이 바뀐 ${kind} 링크: 답 순서만 바뀌어도 쓴 것이 이름표를 따라간다`, () => {
+    const r = resolveItems(spec, ['캔', '페트병']);
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.items.map((it) => [it.label, it.name, it.text, it.color, it[key]]), [
+      ['캔', '캔', '캔 설명', 'pink', can[key]],
+      ['페트병', '투명 페트병', '페트병 설명', 'blue', pet[key]],
+    ]);
+    assert.ok(pet[key] && can[key]);
+  });
+
+  test(`모델이 바뀐 ${kind} 링크: 답이 늘어도 그대로 있는 답에 쓴 것은 남고 새 답은 빈 칸이다`, () => {
+    const r = resolveItems(spec, ['페트병', '캔', '종이']);
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.items.map((it) => it[key]), [pet[key], can[key], undefined]);
+    assert.deepEqual(r.items[2], { label: '종이', name: '종이', text: '', color: 'yellow' });
+    assert.equal(r.items[0].text, '페트병 설명');
+  });
+
+  test(`모델이 바뀐 ${kind} 링크: 답이 줄어도 남은 답에 쓴 것은 남는다`, () => {
+    const r = resolveItems(spec, ['캔']);
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.items, [{ label: '캔', name: '캔', text: '캔 설명', color: 'pink', [key]: can[key] }]);
+  });
+
+  test(`${kind} 링크: 모델이 그대로면 아무것도 바뀌지 않고, 다른 틀의 항목은 생기지 않는다`, () => {
+    const r = resolveItems(spec, ['페트병 ', '캔']);
+    assert.equal(r.changed, false);
+    assert.deepEqual(r.items.map((it) => it[key]), [pet[key], can[key]]);
+    assert.ok(resolveItems(spec, ['캔', '페트병']).items.every((it) => !(other(kind) in it)));
+  });
+}
+
+test('미션 진행: 열쇠가 자리 번호면 이름표가 같은 답도 따로 센다', () => {
+  let p = createProgress([0, 1, 2]);
+  const a = stamp(p, 0, 10);
+  assert.equal(a.fresh, true);
+  assert.equal(remaining(a.progress), 2);
+  p = stamp(a.progress, 1, 20).progress;
+  const end = stamp(p, 2, 30);
+  assert.equal(end.done, true);
+  assert.deepEqual(end.progress.found, [0, 1, 2]);
 });

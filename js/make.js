@@ -7,7 +7,7 @@
 import { h } from './dom.js';
 import { COLORS, EXAMPLE, KINDS, KIND_NAMES, LIMITS, SpecError, decodeSpec, encodeSpec, readHash } from './spec.js';
 import { ModelError, fetchMetadata, modelBase, tmBase } from './model.js';
-import { COLOR_NAMES, DRAFT_KEY, KIND_LINES, MODEL_KIND_NAMES, buildSpec, draftFromSpec, emptyDraft, fields, hasWork, loadDraft, maxStep, overText, problems, saveDraft, titleOf, withModel } from './make-state.js';
+import { COLOR_NAMES, DRAFT_KEY, KIND_LINES, MODEL_KIND_NAMES, buildSpec, draftFromSpec, emptyDraft, fields, hasWork, loadDraft, maxStep, overText, problems, saveDraft, titleOf, lostByModel, withModel } from './make-state.js';
 import { renderPreview } from './make-preview.js';
 import { QR_DENSE, QR_MAX, drawQr, qrMatrix, qrScale } from './qr.js';
 
@@ -127,12 +127,15 @@ async function checkModel(pasted, { thenFocus = true } = {}) {
   try {
     const meta = await fetchMetadata(found.base);
     if (meta.labels.length > LIMITS.items) throw new ModelError('too-many');
-    draft = withModel(draft, { ref: `tm:${found.id}`, kind: meta.kind, labels: meta.labels, link: pasted.trim() }, await guessFor(meta.kind));
+    const guess = await guessFor(meta.kind);
     setBusy(false, $('model-go'));
-    renderAll();
-    persist();
-    if (thenFocus) $('model-found-title').focus();
-    return true;
+    // 버려질 글이 있으면 바꾸기 전에 먼저 묻는다. 그만두면 아무것도 바뀌지 않는다(보관한 것도 그대로다).
+    return await swapModel(meta.labels, () => {
+      draft = withModel(draft, { ref: `tm:${found.id}`, kind: meta.kind, labels: meta.labels, link: pasted.trim() }, guess);
+      renderAll();
+      persist();
+      if (thenFocus) $('model-found-title').focus();
+    }, { onNo: () => { $('model-link').value = draft.link; $('model-link').focus(); } });
   } catch (e) {
     setBusy(false, $('model-go'));
     sayModel(e instanceof ModelError ? e.message : new ModelError('bad-model').message);
@@ -155,6 +158,16 @@ async function useSample() {
   setBusy(true, $('model-sample'), '예시 모델을 넣고 있습니다');
   try {
     const meta = await fetchMetadata(modelBase('sample'));
+    setBusy(false, $('model-sample'));
+    await swapModel(meta.labels, () => fillSample(meta), { onNo: () => $('model-sample').focus() });
+  } catch (e) {
+    setBusy(false, $('model-sample'));
+    sayModel(e instanceof ModelError ? e.message : new ModelError('bad-model').message);
+  }
+}
+
+function fillSample(meta) {
+  {
     draft = withModel(draft, { ref: 'sample', kind: meta.kind, labels: meta.labels, link: '' });
     for (const it of draft.items) {
       const ex = EXAMPLE.items.find((x) => x.label === it.label);
@@ -167,14 +180,37 @@ async function useSample() {
     if (!draft.title.trim()) draft.title = exampleTitle(draft.kind);
     if (!draft.unsure.trim()) draft.unsure = EXAMPLE.unsure;
     if (!draft.goal.trim()) draft.goal = EXAMPLE_EXTRA.goal;
-    setBusy(false, $('model-sample'));
     $('model-link').value = '';
     renderAll();
     setStep(2);
-  } catch (e) {
-    setBusy(false, $('model-sample'));
-    sayModel(e instanceof ModelError ? e.message : new ModelError('bad-model').message);
   }
+}
+
+/** 사라질 답의 이름을 읽기 좋게: 'ㄱ', 'ㄴ', 'ㄷ' 외 2개 */
+const nameList = (names) => `${names.slice(0, 4).map((n) => `'${n}'`).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}개` : ''}`;
+
+/**
+ * 모델을 바꾼다. 새 모델에 없는 답에 쓴 글이 있으면 무엇이 사라지는지 알리고 먼저 묻는다(서비스를 가져올 때와 같은 자리, 같은 모양).
+ * 바꿨으면 true, 그만뒀으면 false. 그만두면 쓰던 내용도 보관한 것도 그대로다.
+ */
+let swapRefused = false; // 방금 모델 바꾸기를 그만뒀는가
+function swapModel(labels, apply, { title = '모델을 바꾸면 쓴 글이 사라집니다', lead = '새 모델에는', yes = '모델 바꾸기', no = '그만두기', onNo = () => {} } = {}) {
+  swapRefused = false;
+  const lost = lostByModel(draft, labels);
+  if (lost.length === 0) { apply(); return Promise.resolve(true); }
+  return new Promise((resolve) => {
+    const box = $('incoming');
+    const close = () => { box.hidden = true; box.replaceChildren(); };
+    box.replaceChildren(
+      h('p', { class: 'alert-title', text: title }),
+      h('p', { class: 'alert-body', text: `${lead} 없는 답이 ${lost.length}개 있습니다: ${nameList(lost)}. 바꾸면 그 답에 쓴 이름과 설명이 지워집니다. 이름표가 같은 답에 쓴 글과 제목, 만든 사람은 그대로 둡니다.` }),
+      h('div', { class: 'alert-actions' },
+        h('button', { type: 'button', class: 'btn', id: 'swap-no', text: no, onclick: () => { close(); swapRefused = true; onNo(); resolve(false); } }),
+        h('button', { type: 'button', class: 'btn btn-main', id: 'swap-yes', text: yes, onclick: () => { close(); apply(); resolve(true); } })));
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
+    box.querySelector('#swap-no').focus();
+  });
 }
 
 // ---------------------------------------------------------------- ② 틀 고르기
@@ -439,9 +475,16 @@ async function refreshModel() {
   try {
     const meta = await fetchMetadata(modelBase(ref));
     if (draft.model !== ref) return;
-    draft = withModel(draft, { ref, kind: meta.kind, labels: meta.labels }, await guessFor(meta.kind));
-    renderAll();
-    persist();
+    const guess = await guessFor(meta.kind);
+    // 서비스를 만든 뒤에 모델의 답이 바뀌었으면, 지금 모델에 없는 답에 쓴 글을 말없이 버리지 않고 먼저 묻는다.
+    await swapModel(meta.labels, () => {
+      draft = withModel(draft, { ref, kind: meta.kind, labels: meta.labels }, guess);
+      renderAll();
+      persist();
+    }, {
+      title: '이 서비스의 모델이 바뀌었습니다', lead: '지금 모델에는', yes: '지금 모델에 맞추기', no: '쓴 글 그대로 두기',
+      onNo: () => { draft.modelKind = meta.kind; renderAll(); persist(); $(`step-${draft.step}-title`).focus(); },
+    });
   } catch (e) {
     if (draft.model !== ref) return;
     sayModel(`모델을 다시 확인하지 못했습니다. ${e instanceof ModelError ? e.message : ''} 쓴 내용은 그대로 고칠 수 있습니다.`.replace(/\s+/g, ' '));
@@ -518,11 +561,29 @@ async function start() {
     } catch (e) { sayIncomingBroken(e); }
   } else if (tm) {
     dropHash();
+    const was = draft.step;
     if (draft.step !== 1) { draft.step = 1; showStep(); }
     $('model-link').value = `${TM_MODELS}${tm[1]}/`;
-    await checkModel($('model-link').value);
+    const ok = await checkModel($('model-link').value);
+    // 모델 바꾸기를 그만뒀으면 있던 단계로 돌아간다
+    if (!ok && swapRefused && draft.step !== was) { draft.step = was; showStep(); persist(); }
   }
 }
+
+// 고른 틀·색·미리 볼 답과 키보드 초점의 표시: 라디오를 감싼 label 에 클래스를 붙인다(CSS 의 :has() 에 기대지 않는다).
+const PICK = 'label.kind, label.swatch, label.chip';
+function markPicks() {
+  for (const label of document.querySelectorAll(PICK)) label.classList.toggle('is-on', Boolean(label.querySelector('input')?.checked));
+}
+document.addEventListener('change', (ev) => { if (ev.target instanceof HTMLInputElement && ev.target.type === 'radio') markPicks(); });
+document.addEventListener('focusin', (ev) => {
+  const label = ev.target instanceof HTMLInputElement && ev.target.type === 'radio' ? ev.target.closest(PICK) : null;
+  let seen = true;
+  try { seen = ev.target.matches(':focus-visible'); } catch { /* :focus-visible 을 모르는 브라우저에서는 늘 보인다 */ }
+  if (label && seen) label.classList.add('is-focus');
+});
+document.addEventListener('focusout', (ev) => { if (ev.target instanceof Element) ev.target.closest(PICK)?.classList.remove('is-focus'); });
+new MutationObserver(markPicks).observe(document.querySelector('main'), { childList: true, subtree: true }); // 칸을 새로 그릴 때마다 다시 붙인다
 
 $('model-form').addEventListener('submit', (ev) => { ev.preventDefault(); checkModel($('model-link').value); });
 $('model-link').addEventListener('input', () => { if (!$('model-status').hidden) sayModel(''); });
