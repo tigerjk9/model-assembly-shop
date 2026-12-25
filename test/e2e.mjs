@@ -617,7 +617,7 @@ await group('망가진 설계서, 모르는 버전, 너무 큰 값', async () =>
     ['잘린 링크', 'zAAAA-broken', '다시 복사'],
     ['형식 글자가 없는 값', 'hello', '다시 복사'],
     ['모르는 버전', rawLink({ ...base, v: 2 }), '더 새로운'],
-    ['모르는 틀', rawLink({ ...base, kind: 'quiz' }), '도감 틀만'],
+    ['모르는 틀', rawLink({ ...base, kind: 'quiz' }), '틀만 열 수 있습니다'],
     ['제목 61자', rawLink({ ...base, title: '가'.repeat(61) }), '60자'],
     ['답 31개', rawLink({ ...base, items: Array.from({ length: 31 }, (_, i) => ({ label: `답${i}` })) }), '30개'],
     ['남의 서버 주소를 모델로', rawLink({ ...base, model: 'https://evil.example/m/' }), '모델 주소'],

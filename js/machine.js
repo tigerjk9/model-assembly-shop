@@ -6,20 +6,10 @@
 import { loadModel, cropBox, ModelError } from './model.js';
 import { cleanLabel, colorOf, specKey } from './spec.js';
 import { SOUND_JUDGE, createJudge, judgeOnce } from './judge.js';
+import { h } from './dom.js';
+import { createFrame } from './frames.js';
 
-/** 작은 DOM 도우미. 글은 언제나 글자 그대로 들어간다. */
-export function h(tag, attrs = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v === null || v === undefined) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
-  return el;
-}
+export { h };
 
 /** 뒷카메라가 아니면(노트북, 앞카메라) 거울처럼 뒤집는다. 티처블 머신 웹캠 학습이 뒤집힌 화면이라서다. */
 export function shouldMirror(settings = {}, label = '') {
@@ -265,6 +255,10 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     h('div', { class: 'dogam-head' }, h(H(1), { class: 'part-title', text: '도감 칸' }), count, clearBtn),
     cells);
 
+  // 틀: 도감이면 위의 답 쪽지와 도감 칸을 그대로 쓰고(frame 은 null), 찾기 미션과 안내원은 js/frames.js 의 부품이 그 자리에 선다.
+  const frame = createFrame(spec, { H });
+  const frameCtx = () => ({ state: mode === 'mic' ? 'listening' : watching() ? 'watching' : mode, sound: isSound(), pose: model?.kind === 'pose', minPct });
+
   const svhProbe = h('div', { class: 'svh-probe', 'aria-hidden': 'true' }); // 주소창이 보일 때의 화면 높이(100svh)를 재는 자
   const el = h('article', { class: 'machine', 'data-state': 'loading', 'data-verdict': 'none' },
     h('header', { class: 'plate' },
@@ -272,17 +266,19 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       spec.by ? h('p', { class: 'plate-by' }, h('span', { class: 'plate-by-key', text: '만든 사람' }), h('span', { class: 'plate-by-name', text: spec.by })) : null),
     h('div', { class: 'machine-body' },
       h('div', { class: 'eye' }, look, gauge, gaugeHelp, all),
-      h('div', { class: 'out' }, h('section', { class: 'out-slip', 'aria-label': '답 쪽지' }, h(H(1), { class: 'part-title', text: '답 쪽지' }), slot), dogam, limit)),
+      h('div', { class: 'out' }, frame ? frame.parts : [h('section', { class: 'out-slip', 'aria-label': '답 쪽지' }, h(H(1), { class: 'part-title', text: '답 쪽지' }), slot), dogam], limit)),
     svhProbe);
+  el.dataset.frame = spec.kind;
 
   el.style.setProperty('--min', `${minPct}%`);
 
   const privacy = h('p', { class: 'privacy' });
-  const helpText = () => `빗금 친 곳은 기준선 아래입니다. 확신이 ${minPct}% 이상일 때만 답 쪽지가 나옵니다.${quiet >= 0 ? ` 가장 높은 답이 '${items[quiet].name}'일 때는 조용한 것으로 보고 쪽지를 내지 않습니다.` : ''}`;
+  const helpText = () => frame ? frame.help(minPct, quiet >= 0 ? items[quiet].name : null) : `빗금 친 곳은 기준선 아래입니다. 확신이 ${minPct}% 이상일 때만 답 쪽지가 나옵니다.${quiet >= 0 ? ` 가장 높은 답이 '${items[quiet].name}'일 때는 조용한 것으로 보고 쪽지를 내지 않습니다.` : ''}`;
   const privacyText = () => `${isSound()
     ? '마이크 소리는 이 기기 안에서만 쓰고 어디에도 보내거나 저장하지 않습니다.'
-    : '카메라 화면과 넣은 사진, 영상, 붙여 넣은 그림은 이 기기 안에서만 쓰고 밖으로 보내지 않습니다. 저장하지도 않습니다.'} 이 기기에 남는 것은 찾은 답의 이름뿐입니다.${spec.model === 'sample' ? '' : ' 모델 파일은 구글 서버에서 받아 옵니다.'}`;
+    : '카메라 화면과 넣은 사진, 영상, 붙여 넣은 그림은 이 기기 안에서만 쓰고 밖으로 보내지 않습니다. 저장하지도 않습니다.'} ${frame ? '이 기기에 남는 것은 없습니다.' : '이 기기에 남는 것은 찾은 답의 이름뿐입니다.'}${spec.model === 'sample' ? '' : ' 모델 파일은 구글 서버에서 받아 옵니다.'}`;
   privacy.textContent = privacyText();
+  if (frame) gaugeHelp.textContent = helpText();
 
   root.replaceChildren(el, privacy);
 
@@ -433,6 +429,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   }
 
   function renderSlip(v) {
+    if (frame) { frame.render(v, frameCtx()); return; } // 찾기 미션과 안내원은 같은 판정을 자기 부품에 그린다
     let kind = v.kind;
     let head; let body;
     if (kind === 'answer') {
@@ -510,7 +507,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     const screenH = svhProbe.offsetHeight || window.innerHeight;
     let last = gaugeTrack.getBoundingClientRect().bottom;
     if (!window.matchMedia('(min-width: 1024px)').matches) {
-      const head = slip.querySelector('.slip-head');
+      const head = frame ? frame.keyEl : slip.querySelector('.slip-head');
       if (head) last = head.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(head).paddingBottom) || 0);
     }
     let rest = win.top + window.scrollY + (last - win.bottom); // 창 위에 놓인 것과, 창 아래로 첫 화면에 들어와야 하는 것
@@ -556,7 +553,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     verdictKey = key;
     el.dataset.verdict = v.kind;
     renderSlip(v);
-    if (v.kind === 'answer' && !found.has(items[v.index].label)) {
+    if (!frame && v.kind === 'answer' && !found.has(items[v.index].label)) {
       found.add(items[v.index].label);
       saveFound();
       renderDogam();
@@ -656,6 +653,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     // 소리 모델: 조용한 답(배경 소음)을 정한다. 설계서의 quiet 가 먼저이고, 없으면 이름표로 짐작한다. 못 정하면 모든 답이 보통 답이다.
     quiet = isSound() ? model.quietIndex(spec.quiet) : -1;
     judge = createJudge({ min: spec.min, ...(isSound() ? SOUND_JUDGE : {}) });
+    frame?.setItems(items, quiet);
     const taught = items.filter((_, i) => i !== quiet);
     limit.textContent = limitLine((taught.length ? taught : items).map((it) => it.label), model.kind);
     gaugeHelp.textContent = helpText();

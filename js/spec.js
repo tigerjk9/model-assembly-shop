@@ -1,7 +1,16 @@
 // 설계서(서비스 정의) v1: 검증, 링크에 싣기 위한 부호화와 복호화, 예시 설계서.
 // 화면도 모델도 모르는 순수 모듈이라 node --test 로 그대로 시험한다.
+//
+// 틀(kind)은 셋이다. v1 을 그대로 넓힌 것이라 옛 링크(도감)는 한 글자도 다르지 않게 열린다.
+//   dogam    도감: 답 쪽지에 이름과 설명
+//   mission  찾기 미션: 답들이 찾을 것 목록이 된다. 더하는 항목: goal(목표 한 문장), 답마다 hint(찾는 실마리, 선택)
+//   guide    안내원: 답마다 할 일을 크게 알린다. 더하는 항목: 답마다 do(할 일 한 줄, 선택)
+// 틀에 없는 항목은 읽을 때 길이와 종류만 살피고 버린다(도감 설계서에 goal 이 실려 와도 도감은 그대로다).
 
-export const LIMITS = { title: 60, by: 30, name: 30, label: 80, text: 300, items: 30, encoded: 60000, json: 200000 };
+export const LIMITS = { title: 60, by: 30, name: 30, label: 80, text: 300, goal: 80, hint: 60, do: 40, items: 30, encoded: 60000, json: 200000 };
+export const KINDS = ['dogam', 'mission', 'guide'];
+/** 틀의 이름과 제목이 비었을 때 쓰는 이름. 화면 어디서나 이대로 쓴다. */
+export const KIND_NAMES = Object.freeze({ dogam: '도감', mission: '찾기 미션', guide: '안내원' });
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
 export const DEFAULT_MIN = 0.9;
 
@@ -28,9 +37,9 @@ export const EXAMPLE = Object.freeze({
 const MESSAGES = {
   broken: '링크가 중간에 잘렸거나 글자가 바뀌어서 서비스를 열 수 없습니다. 받은 링크를 처음부터 끝까지 다시 복사해서 열어 주세요.',
   version: '이 링크는 더 새로운 쓸모 조립소에서 만든 것이라 지금 화면으로는 열 수 없습니다. 화면을 새로 고친 뒤 다시 열어 주세요.',
-  kind: '이 링크는 아직 준비되지 않은 틀을 씁니다. 지금은 도감 틀만 열 수 있습니다.',
+  kind: '이 링크는 아직 준비되지 않은 틀을 씁니다. 지금은 도감, 찾기 미션, 안내원 틀만 열 수 있습니다.',
   model: '링크에 적힌 모델 주소가 올바르지 않습니다. 만든 사람에게 링크를 다시 받아 주세요.',
-  'too-big': '링크에 든 글이 정해진 길이를 넘었습니다. 제목은 60자, 답 이름은 30자, 설명은 300자, 답은 30개까지 됩니다.',
+  'too-big': '링크에 든 글이 정해진 길이를 넘었습니다. 제목은 60자, 답 이름은 30자, 설명은 300자, 할 일은 40자, 답은 30개까지 됩니다.',
   unsupported: '이 브라우저는 압축된 링크를 풀지 못합니다. 크롬이나 엣지, 사파리를 최신판으로 올린 뒤 다시 열어 주세요.',
 };
 
@@ -89,7 +98,8 @@ function text(value, max, where, multiline = false) {
 export function validateSpec(raw) {
   if (!isObj(raw)) throw new SpecError('broken', 'root');
   if (raw.v !== 1) throw new SpecError(Number.isFinite(raw.v) && raw.v > 1 ? 'version' : 'broken', 'v');
-  if (raw.kind !== 'dogam') throw new SpecError(typeof raw.kind === 'string' ? 'kind' : 'broken', 'kind');
+  if (!KINDS.includes(raw.kind)) throw new SpecError(typeof raw.kind === 'string' ? 'kind' : 'broken', 'kind');
+  const kind = raw.kind;
   if (typeof raw.model !== 'string' || !/^(sample|tm:[A-Za-z0-9_-]{6,20})$/.test(raw.model)) throw new SpecError('model', 'model');
   if (!Array.isArray(raw.items)) throw new SpecError('broken', 'items');
   if (raw.items.length > LIMITS.items) throw new SpecError('too-big', 'items');
@@ -101,18 +111,25 @@ export function validateSpec(raw) {
     const name = text(it.name, LIMITS.name, `items[${i}].name`) || Array.from(label).slice(0, LIMITS.name).join('') || `답 ${i + 1}`;
     const item = { label, name, text: text(it.text, LIMITS.text, `items[${i}].text`, true) };
     if (COLORS.includes(it.color)) item.color = it.color;
+    // 틀마다의 선택 항목. 다른 틀의 것이 실려 와도 길이와 종류는 살핀다(믿을 수 없는 입력). 비었으면 싣지 않는다.
+    const hint = text(it.hint, LIMITS.hint, `items[${i}].hint`);
+    const todo = text(it.do, LIMITS.do, `items[${i}].do`);
+    if (kind === 'mission' && hint) item.hint = hint;
+    if (kind === 'guide' && todo) item.do = todo;
     return item;
   });
+  const goal = text(raw.goal, LIMITS.goal, 'goal');
   return {
     v: 1,
-    kind: 'dogam',
-    title: text(raw.title, LIMITS.title, 'title') || '이름 없는 도감',
+    kind,
+    title: text(raw.title, LIMITS.title, 'title') || `이름 없는 ${KIND_NAMES[kind]}`,
     by: text(raw.by, LIMITS.by, 'by'),
     model: raw.model,
     min,
     unsure: text(raw.unsure, LIMITS.text, 'unsure', true),
     items,
     ...quietOf(raw),
+    ...(kind === 'mission' ? { goal } : {}),
   };
 }
 
