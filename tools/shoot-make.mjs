@@ -64,7 +64,8 @@ for (const [w, h] of SCREENS) {
       await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
     }
     const files = [['apple.png', false, '빨간 사과 그림'], ['orange-circle.png', true, '주황색 동그라미'], ['gray-paper.png', true, '회색 종이']];
-    for (const [i, [file, odd, what]] of files.entries()) {
+    const done = await page.locator('#test-gate').getAttribute('data-ok') === 'true'; // 글만 고쳤으면 앞의 기록이 남아 있다
+    for (const [i, [file, odd, what]] of (done ? [] : files).entries()) {
       await page.setInputFiles('#test-machine input[type=file]', join(FIX, file));
       await page.waitForFunction(() => document.getElementById('test-form').dataset.ready === 'true', null, { timeout: 60000 });
       await page.check(odd ? '#t-odd' : '#t-known', { force: true });

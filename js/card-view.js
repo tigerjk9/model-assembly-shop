@@ -50,6 +50,9 @@ export function renderSheet(root, data, qr = null) {
       h('td', { text: String(r.no) }), h('td', { text: r.what || '(적지 않음)' }), h('td', { text: r.odd ? '배우지 않은 것' : '배운 것' }),
       h('td', { text: r.got }), h('td', { text: `${r.pct}%` }), h('td', { class: 'sheet-result', text: r.result })))));
   const answers = `${data.answers.join(', ')}${data.answersMore ? ` 외 ${data.answersMore}개` : ''}`;
+  // 내용이 적으면 글자를 키운다(한 장을 넘지 않는 만큼만: 기록 6줄, 답 6개, 글 300자까지)
+  const load = data.title.length + answers.length + data.trust.length + data.rows.reduce((n, r) => n + r.what.length + r.got.length, 0);
+  root.dataset.roomy = String(data.rows.length <= 6 && data.answers.length <= 6 && load <= 300);
   root.replaceChildren(
     h('header', { class: 'sheet-head' },
       h('div', {},
