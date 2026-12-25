@@ -15,6 +15,7 @@
 
 - `index.html` 들머리. 첫 화면이 예시 기계이고, 아래에 '내 모델 넣어 보기'가 있습니다.
 - `run.html#s=<설계서>` 실행기. `#s` 가 없으면 예시 서비스를 돌립니다.
+- `taste.html` 맛보기. 남이 미리 가르친 탐지 기계에 물건을 비춰 보는 수업 도입용 화면입니다(아래 '맛보기').
 
 ## 창에 넣는 길
 
@@ -46,14 +47,16 @@
 | `js/judge.js` | 판정(시간 기준 지수 평균, 기준선, 되돌이 여유, 모름으로 넘어가기 전의 기다림). 소리용 계수 |
 | `js/machine.js` | 기계 화면과 상태(창, 확신 눈금, 답 쪽지, 도감 칸, 카메라, 사진, 영상, 끌어다 놓기, 붙여 넣기, 뼈대 선, 마이크와 소리 그림) |
 | `js/run.js`, `js/entry.js` | 실행기와 들머리의 시작점. 둘 다 `machine.js` 를 씁니다 |
+| `js/taste.js`, `js/detect.js`, `js/coco-names.js` | 맛보기 화면(창, 상자와 이름표, 지금 찾은 것, 80가지 목록), 탐지 모델 돌리기(겹친 상자 걷어 내기 포함), 80가지의 한국어 이름과 묶음 |
 | `css/style.css` | 화면 모양 |
 | `lib/tf.min.js` | TensorFlow.js 4.22.0 (Apache 2.0, 전문은 `lib/LICENSE-tfjs.txt`) |
 | `lib/posenet/` | PoseNet 가중치(MobileNetV1 0.75, 간격 16, 세 파일 5.1MB. Apache 2.0, 전문은 `lib/LICENSE-posenet.txt`). 자세 모델을 열 때에만 받습니다 |
+| `lib/coco-ssd/` | 맛보기의 탐지 모델(COCO-SSD lite_mobilenet_v2 를 16비트로 줄인 것, 네 파일 9.3MB. Apache 2.0, 전문은 `lib/LICENSE-coco-ssd.txt`, 만든 법과 원본과의 차이는 `docs/TASTE.md`). 맛보기를 열 때에만 받습니다 |
 | `sample/` | 사과와 오렌지 예시 모델(브라우저용). 출처: 같은 작성자의 사과·오렌지 분류 수업 저장소에 있는 모델을 변환한 것입니다(변환 방법은 `docs/M0.md`) |
 | `icons/og.png` | 링크를 나눌 때 보이는 미리보기 그림(1200×630, 실제 화면을 찍은 것) |
 | `test/` | 단위 시험(`logic.test.mjs`), 끝까지 누르는 시험(`e2e.mjs`), 시험용 작은 모델(`fake-model.mjs`), 직접 만든 소리 그림과 대본(`sound-inputs.mjs`), 직접 그린 그림과 영상(`fixtures/`), 공식 라이브러리(`vendor/`) |
 | `tools/` | `shoot.mjs`(스크린샷), `contrast.mjs`(명암비 표), `make_fixtures.mjs`(시험용 그림과 영상 그리기), `make_sounds.mjs`(시험용 소리 만들기: 사인파, 잡음, 무음), `make_og.mjs`(미리보기 그림 찍기) |
-| `docs/` | 기술 검증 기록 `M0.md` 와 그때 쓴 스크립트 `m0/` |
+| `docs/` | 기술 검증 기록 `M0.md` 와 그때 쓴 스크립트 `m0/`, 맛보기의 탐지 모델 기록 `TASTE.md` |
 
 빌드가 없습니다. 이 폴더를 그대로 정적 서버에 올리면 됩니다. 배포에는 앱이 쓰는 파일만 올라갑니다(`.vercelignore` 가 `test/`, `tools/`, `docs/`, `screenshots/`, 문서를 뺍니다).
 
@@ -132,18 +135,30 @@ PoseNet 가중치는 구글 서버가 아니라 이 앱의 `lib/posenet/` 에서
 끝까지 누르는 시험이 공식 라이브러리를 다른 쪽에 올려 견줍니다. 티처블 머신 소리 모델과 층 구성이 같은 시험용 모델에 직접 만든 소리 그림 24장을 넣어 확률을 견주고(webgl 과 cpu),
 AnalyserNode 가 정해진 프레임을 내놓게 바꾼 뒤 공식 `listen` 과 앱의 `listen` 이 같은 때에 같은 확률을 알리는지 봅니다(문턱, 배경 소음 거르기, 겹침, 무음 프레임).
 
+## 맛보기
+
+`taste.html` 은 수업의 들머리에서 쓰는 화면입니다. 남이 미리 가르쳐 둔 탐지 기계(물건 80가지)에 카메라를 비추면 아는 물건마다 상자를 치고 "컵 87%"처럼 이름표를 붙입니다.
+"이 기계는 남이 가르친 80가지만 안다. 우리 반 것은 누가 가르쳐야 할까?"로 내 모델을 가르치는 활동에 넘겨 줍니다.
+
+- 카메라는 뒷카메라를 먼저 고르고 뒤집지 않습니다. 앞카메라(노트북)는 화면만 거울처럼 뒤집고 상자도 거기에 맞춥니다. 사진은 고르기, 끌어다 놓기, 붙여 넣기로 넣습니다(영상은 넣지 않습니다).
+- 창은 가운데 네모로 자르지 않고 그림 전체를 보여 줍니다(탐지 기계는 그림 전체를 봅니다). 상자는 점수 50% 이상, 많아야 8개.
+- '지금 찾은 것' 줄에 이름을 늘어놓고, '이 기계가 아는 80가지' 목록에서 지금 찾은 것을 표시합니다. 없으면 "아는 물건이 안 보입니다".
+- 탐지는 한 번에 한 장만 합니다. 다음 결과가 올 때까지 상자를 그대로 두고, 한 장이 0.7초를 넘으면(두 장 이어서) 천천히 움직여 달라고 알립니다. 끄면 카메라를 놓고, 탭이 가려지면 멈춥니다.
+- 모델은 앱에 실려 있어(`lib/coco-ssd/`, 9.3MB) 다른 서버로 나가는 요청이 없습니다. 들머리와 실행기는 이 파일을 받지 않습니다.
+
 ## 개인정보와 통신
 
 - 서버, 로그인, API 키, 분석 도구, 외부 글꼴, 외부 CDN 이 없습니다.
 - 카메라 화면과 넣은 사진, 영상, 붙여 넣은 그림은 기기 밖으로 나가지 않고 저장하지도 않습니다. 영상은 `URL.createObjectURL` 로만 열고 닫을 때 놓습니다.
 - 마이크 소리는 이 기기 안에서만 쓰고 어디에도 보내거나 저장하지 않습니다. 녹음하지 않고(MediaRecorder 를 쓰지 않습니다), 스피커로 내보내지도 않습니다. 화면에 그리는 약 1초의 소리 그림도 마이크를 끄면 지웁니다.
   이 기기에 남는 것은 찾은 답의 이름뿐입니다(localStorage, 설계서별).
-- 밖으로 나가는 요청은 `tm:` 모델의 파일을 받는 것뿐입니다(teachablemachine.withgoogle.com 에서 storage.googleapis.com 으로 넘어갑니다). 자세 모델의 PoseNet 은 이 앱에서 받습니다.
-  두 HTML 의 보안 정책(CSP)이 이 두 곳 말고는 통신을 막고, `unsafe-eval` 과 인라인 스크립트도 막습니다.
+- 밖으로 나가는 요청은 `tm:` 모델의 파일을 받는 것뿐입니다(teachablemachine.withgoogle.com 에서 storage.googleapis.com 으로 넘어갑니다). 자세 모델의 PoseNet 과 맛보기의 탐지 모델도 이 앱에서 받습니다.
+  세 HTML 의 보안 정책(CSP)이 이 두 곳 말고는 통신을 막고, `unsafe-eval` 과 인라인 스크립트도 막습니다.
   웹 페이지에서 끌어온 그림의 주소로도 요청하지 않습니다.
 - `vercel.json` 이 남의 페이지 틀 안에 끼워 넣지 못하게 하고(`X-Frame-Options: DENY`, `frame-ancestors 'none'`), `nosniff` 와 `Referrer-Policy: no-referrer` 를 겁니다.
   `Permissions-Policy` 는 카메라와 마이크를 이 앱에만 열고(`camera=(self), microphone=(self)`) 위치는 막습니다.
 - 사람 얼굴을 구분하는 모델은 넣지 말라고 들머리에서 안내합니다.
+- 맛보기의 카메라 화면과 넣은 사진도 기기 밖으로 나가지 않고 저장하지 않습니다. 탐지 모델이 '사람'도 아는 이름이라, 화면에 "친구 얼굴이 찍히지 않게 물건을 비춰 주세요"라고 적어 둡니다.
 
 ## 색과 명암비
 
@@ -169,11 +184,15 @@ AnalyserNode 가 정해진 프레임을 내놓게 바꾼 뒤 공식 `listen` 과
 python3 -m http.server 8860      # http://localhost:8860/ 로 엽니다
 node --test test/*.test.mjs      # 단위 시험
 node test/e2e.mjs                # 끝까지 누르는 시험(Playwright, 가짜 카메라와 가짜 마이크)
+node test/e2e-taste.mjs          # 맛보기를 끝까지 누르는 시험(가짜 카메라, 앱에 실린 탐지 모델을 그대로 돌립니다)
 node tools/shoot.mjs             # screenshots/ 에 대표 6장(390px 과 1366px 의 대기, 답, 모름)
 node tools/shoot.mjs --all 폴더  # 기준 화면 5개에서 모든 장면(검수용, 저장소에는 넣지 않습니다)
 node tools/make_fixtures.mjs     # 시험용 그림과 영상을 다시 그립니다(ffmpeg 필요)
 node tools/make_sounds.mjs 폴더  # 시험용 소리(사인파, 잡음, 무음)를 폴더에 써 봅니다. 시험은 그때그때 스스로 만듭니다
 node tools/make_og.mjs           # icons/og.png 를 다시 찍습니다
+node tools/shoot_taste.mjs 폴더  # 맛보기를 기준 화면 5개에서 찍습니다(검수용)
+node tools/make_taste_fixtures.mjs  # 맛보기 시험용 그림(벽시계와 정지 표지판)을 다시 그립니다(ffmpeg 필요)
+node tools/check_f16.mjs         # 실은 탐지 모델을 원본(내려받음)과 견줍니다. 다시 만들기는 python3 tools/quantize_f16.py
 ```
 
 Playwright 는 `/opt/node-tools/` 의 것을 씁니다(다른 곳이면 `NODE_TOOLS` 환경 변수).
@@ -183,10 +202,11 @@ Playwright 는 `/opt/node-tools/` 의 것을 씁니다(다른 곳이면 `NODE_TO
 소리 시험에는 녹음한 소리가 없습니다. `tools/make_sounds.mjs` 가 사인파와 흰 잡음, 무음으로 만든 WAV 를 크로미움의 가짜 마이크에 물립니다(저장소에는 넣지 않고 돌릴 때 만듭니다).
 시험용 소리 모델은 둘입니다. `audioModel` 은 티처블 머신 소리 모델과 층 구성이 같고 값은 씨앗으로 채운 것(공식과 견줄 때), `toneModel` 은 소리의 높이로 가르는 작은 모델(화면을 누를 때)입니다.
 `test/vendor/` 에는 값을 견주려고 공식 라이브러리(TensorFlow.js 1.3.1, @teachablemachine/image 0.8.5, @teachablemachine/pose 0.8.6, @tensorflow-models/speech-commands 0.4.0)를 그대로 두었습니다. 시험에서만 쓰고 배포에는 들어가지 않습니다.
-공유 미리보기의 주소는 배포 주소를 `https://model-assembly-shop.vercel.app/` 로 보고 적었습니다. 주소가 달라지면 두 HTML 의 `og:url` 과 `og:image` 를 고칩니다.
+공유 미리보기의 주소는 배포 주소를 `https://model-assembly-shop.vercel.app/` 로 보고 적었습니다. 주소가 달라지면 세 HTML 의 `og:url` 과 `og:image` 를 고칩니다.
 
 ## 아직 확인하지 못한 것
 
+맛보기: 사람이 카메라에 들어왔을 때의 '사람' 상자(사람 사진을 쓰지 않아 시험하지 않았습니다), 실제 기기에서 한 장을 찾는 시간과 뒷카메라 고르기, 교실의 실제 물건을 얼마나 잘 찾는지.
 실제 휴대폰과 태블릿, 크롬북에서의 속도와 카메라(특히 아이폰 사파리), 학교 통신망이 `storage.googleapis.com` 을 막는지.
 끌어다 놓기와 붙여 넣기는 시험에서 브라우저 이벤트를 만들어 확인했고, 실제 운영 체제의 파일 끌기와 클립보드로는 확인하지 못했습니다.
 영상은 시험 브라우저가 재생하는 webm(VP8)으로만 확인했습니다. mp4(H.264)와 휴대폰으로 찍은 세로 영상은 실제 기기에서 봐야 합니다.
@@ -200,5 +220,6 @@ Playwright 는 `/opt/node-tools/` 의 것을 씁니다(다른 곳이면 `NODE_TO
 
 글꼴 SUITE Variable(SIL OFL, 전문은 `fonts/OFL-SUITE.txt`), TensorFlow.js 4.22.0(Apache 2.0, 전문은 `lib/LICENSE-tfjs.txt`).
 PoseNet 가중치와 자세 계산(Copyright Google LLC, Apache 2.0, 전문은 `lib/LICENSE-posenet.txt`).
+맛보기의 탐지 모델 가중치(COCO-SSD lite_mobilenet_v2, tensorflow/tfjs-models, Copyright Google LLC, Apache 2.0, 16비트로 줄여 실음. 전문은 `lib/LICENSE-coco-ssd.txt`)와 그 계산(@tensorflow-models/coco-ssd 2.2.3 을 따라 새로 씀).
 소리 모델의 계산 순서는 @tensorflow-models/speech-commands 0.4.0(Copyright Google LLC, Apache 2.0)의 것을 따라 새로 썼습니다(그 라이브러리의 파일은 앱에 싣지 않습니다).
 시험에서만 쓰는 `test/vendor/` 의 출처와 라이선스는 `test/vendor/NOTICE.txt` 에 적었습니다.

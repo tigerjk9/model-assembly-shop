@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>맛보기: 남이 가르친 기계 | 쓸모 조립소</title>
+<meta name="description" content="다른 사람이 미리 가르쳐 둔 기계에 물건을 비춰 보는 맛보기입니다. 아는 물건 80가지에만 상자와 이름을 붙입니다. 카메라 화면은 기기 밖으로 나가지 않습니다.">
+<meta property="og:title" content="맛보기: 남이 가르친 기계 | 쓸모 조립소">
+<meta property="og:description" content="남이 가르친 기계는 80가지만 압니다. 물건을 비춰 보고, 우리 반 것은 누가 가르쳐야 할지 생각해 봅니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://model-assembly-shop.vercel.app/taste.html">
+<meta property="og:image" content="https://model-assembly-shop.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="쓸모 조립소의 예시 기계 화면. 창에 비친 사과와 확신 눈금, 사과라고 적힌 답 쪽지가 보입니다.">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16264A">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUITE-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-taste">
+<div class="page">
+  <header class="top">
+    <h1 class="brand">맛보기: 남이 가르친 기계</h1>
+    <p class="lead">다른 사람이 미리 가르쳐 둔 기계입니다. 물건을 비추면 아는 것마다 상자를 치고 이름을 붙입니다.</p>
+  </header>
+
+  <main>
+    <div id="taste">
+      <noscript><p class="alert">이 화면은 자바스크립트를 켜야 움직입니다. 브라우저 설정에서 자바스크립트를 켠 뒤 새로 고쳐 주세요.</p></noscript>
+    </div>
+
+    <section class="handoff" aria-labelledby="handoff-title">
+      <h2 id="handoff-title">우리 반 실내화, 급식판, 화단의 꽃은 이 목록에 없습니다. 누가 가르쳐야 할까요?</h2>
+      <p>이 기계는 다른 사람이 고른 80가지만 배웠습니다. 우리 반에 필요한 것은 우리가 직접 가르쳐야 합니다. 티처블 머신으로 내 모델을 가르친 다음 쓸모 조립소에 넣어 보세요.</p>
+      <p><a class="btn btn-main" href="index.html#entry-title">내 모델 넣어 보기로 가기</a></p>
+    </section>
+  </main>
+
+  <footer class="foot">
+  <img src="icons/profile-caricature.jpg" alt="" width="56" height="56" loading="lazy">
+  <div>
+    <p><strong>닷커넥터(김진관)</strong> 질문 중심 수업과 학습과학을 연구하는 초등 교사가 만들었습니다.</p>
+    <p class="foot-links"><a href="https://tigerjk9.github.io/" rel="noopener">블로그</a><a href="https://tigerjk9.github.io/about/" rel="noopener">소개</a></p>
+  </div>
+</footer>
+</div>
+<script type="module" src="js/taste.js"></script>
+</body>
+</html>

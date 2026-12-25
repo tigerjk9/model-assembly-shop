@@ -313,6 +313,53 @@ a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4p
   .entry-notes { padding-left: 48px; border-left: var(--line) solid var(--ink); }
 }
 
+/* ---- 맛보기(taste.html): 남이 가르친 탐지 기계. 같은 기계 몸통을 쓰고 새 색을 만들지 않는다(DESIGN.md '맛보기'). */
+/* 창: 탐지 기계는 넣은 그림 전체를 본다. 그래서 가운데 네모가 아니라 그림의 가로세로 비율 그대로다(--ratio 와 --win-w 는 taste.js 의 fitWindow 가 정한다). */
+.window-wide { aspect-ratio: var(--ratio, 4 / 3); max-width: var(--win-w, min(640px, 70svh)); }
+.window-wide .window-video, .window-wide .window-photo { object-fit: fill; }
+/* 상자와 이름표를 그리는 판: 종이색 굵은 선 위에 잉크 선, 이름표는 잉크 바탕에 종이색 글자(taste.js 의 drawBoxes) */
+.window-boxes { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.taste .panel-actions { grid-template-columns: 1fr 1fr; width: min(100%, 22em); }
+.taste .panel-actions:has(> :only-child) { grid-template-columns: 1fr; width: min(100%, 12em); }
+
+/* 지금 찾은 것: 창 바로 아래의 한 줄. 두 줄 높이를 늘 차지해 이름이 늘어도 아래 것들이 밀리지 않는다. */
+.now { --now: clamp(1.3rem, 1rem + 1.3vw, 2rem); display: grid; gap: 2px; }
+.now > div { display: flex; align-items: flex-start; min-height: calc(var(--now) * 2.5); }
+.now-line { min-width: 0; font-weight: 800; font-size: var(--now); line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.now[data-found='0'] .now-line { font-weight: 500; font-size: 1em; line-height: 1.6; letter-spacing: 0; }
+.care { font-size: 0.92em; }
+.honest { font-weight: 700; line-height: 1.5; }
+
+/* 이 기계가 아는 80가지: 점선 칸은 지금 안 보이는 것, 잉크로 채운 칸은 지금 찾은 것 */
+.known > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; }
+.known > summary::-webkit-details-marker { display: none; }
+.known > summary::before { content: ''; flex: none; width: 9px; height: 9px; margin-left: 3px; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(-45deg); }
+.known[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+.known-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5em), 1fr)); gap: 12px 22px; margin-top: 6px; }
+.known-group h3 { font-size: 0.85em; font-weight: 800; line-height: 1.4; }
+.known-group ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.known-group li { padding: 1px 9px; border: var(--line) dashed var(--ink); font-size: 0.92em; font-weight: 700; line-height: 1.55; }
+.known-group li[data-now] { border-style: solid; background: var(--ink); color: var(--paper); }
+
+@media (max-width: 1023.98px) {
+  .taste .now { order: 2; }
+  .taste .care { order: 3; margin-top: -6px; }
+  .taste .honest { order: 4; padding-top: 14px; border-top: var(--line) solid var(--ink); }
+  .taste .known { order: 5; padding-top: 6px; border-top: var(--line) solid var(--ink); }
+}
+@media (min-width: 1024px) {
+  .taste .machine-body { grid-template-columns: minmax(0, min(56%, 700px)) minmax(0, 1fr); }
+  .taste .out { gap: 16px; }
+  .taste .honest { padding-bottom: 16px; border-bottom: var(--line) solid var(--ink); }
+}
+
+/* 넘김 구역: 내 모델을 가르치는 활동으로 */
+.handoff { margin-top: clamp(32px, 6vw, 64px); padding-top: clamp(18px, 3vw, 30px); border-top: var(--frame) solid var(--ink); display: grid; gap: 12px; justify-items: start; }
+.handoff h2 { max-width: 26em; font-weight: 800; font-size: clamp(1.35rem, 1rem + 1.5vw, 2.1rem); line-height: 1.3; letter-spacing: -0.01em; }
+.handoff p { max-width: 44em; }
+.taste-link { margin-top: 10px; padding-top: 12px; border-top: var(--line) solid var(--ink); }
+.taste-link a { display: inline-block; padding-block: 9px; font-weight: 700; }
+
 /* ---- 푸터 */
 .foot { display: flex; align-items: flex-start; gap: 16px; margin-top: clamp(32px, 6vw, 64px); padding-top: 18px; border-top: var(--line) solid var(--ink); font-size: 0.92em; }
 .foot img { flex: none; width: 56px; height: 56px; object-fit: cover; border: var(--line) solid var(--ink); }
@@ -329,6 +376,7 @@ a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4p
   .plate-title { font-size: 1.2rem; }
   .machine-body { gap: 10px; padding: 10px; }
   .look { gap: 10px; }
+  .now { --now: 1.25rem; }
   .gauge-head { min-height: 1.7rem; }
   .gauge-name { font-size: 1.05em; }
   .gauge-pct { font-size: 1.5rem; }
