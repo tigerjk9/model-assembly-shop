@@ -168,7 +168,7 @@ function putModel(d, model, guess) {
   const had = d.tests.length;
   const next = withModel(d, model, guess);
   const text = had > 0 && next.tests.length === 0 ? `모델이 바뀌어서 시험 기록 ${had}개를 비웠습니다. 새 모델로 다시 시험해 주세요.` : '';
-  if (text || d.model !== next.model) sayCleared(text);
+  sayCleared(text); // 비우지 않았으면 앞의 알림도 거둔다
   return next;
 }
 function sayCleared(text) {

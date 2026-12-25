@@ -84,9 +84,15 @@ const viaMake = async (page) => {
   await page.waitForSelector('#model-found:not([hidden])');
   await page.click('#model-found [data-go="2"]');
   await page.click('#step-2 [data-go="3"]');
-  await page.click('#step-3 [data-go="4"]');
-  await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
-  await page.goto(await page.inputValue('#out-link'));
+  // M3 부터 조립 화면은 시험 기록 없이 링크를 내주지 않는다(시험하기와 링크 받기는 test/e2e-make.mjs 가 본다).
+  // 여기서 보려는 것은 실행기이므로, 조립 화면이 보관한 내용으로 같은 설계서(설명서 없음)를 만들어 실행기를 연다.
+  await page.waitForFunction(() => { try { const d = JSON.parse(localStorage.getItem('ssmo.make.v1')); return d.step === 3 && Boolean(d.model); } catch { return false; } });
+  const link = await page.evaluate(async () => {
+    const { loadDraft, buildSpec } = await import('./js/make-state.js');
+    const { encodeSpec } = await import('./js/spec.js');
+    return `run.html#s=${await encodeSpec(buildSpec(loadDraft(localStorage.getItem('ssmo.make.v1'))))}`;
+  });
+  await page.goto(new URL(link, page.url()).href);
 };
 const tmSpec = (id, over = {}) => ({ v: 1, kind: 'dogam', title: '가로챈 모델 도감', by: '시험', model: `tm:${id}`, min: 0.9, unsure: '', items: [{ label: '사과', name: '사과', text: '사과 설명' }, { label: '오렌지', name: '오렌지', text: '' }], ...over });
 /** 쪽지에 차례로 나온 글을 적어 둔다(같은 글이 이어지면 한 번만). */
