@@ -6,7 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { NAMES_EN, pick } from '../js/detect.js';
 import { COCO, GROUPS, NAMES_KO, nameOf } from '../js/coco-names.js';
-import { KNOWN_COUNT, MAX_BOXES, MIN_SCORE, SLOW_MS, drawOrder, labelText, nowLine, placeLabel, windowSize } from '../js/taste.js';
+import { KNOWN_COUNT, MAX_BOXES, MIN_SCORE, SLOW_MS, drawOrder, imageRect, labelText, nowLine, nowParts, nowShort, placeLabel, placeLabels, windowSize } from '../js/taste.js';
 
 const ROOT = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, ROOT), 'utf8');
@@ -90,10 +90,80 @@ test('창 크기: 비율을 지키고, 높이가 모자라면 너비를 줄인�
   assert.deepEqual(windowSize(310, 400, 3 / 4), { w: 300, h: 400 }); // 세로로 든 휴대폰
   assert.deepEqual(windowSize(310, 40, 4 / 3), { w: 200, h: 150 }); // 너무 작아지지 않는다
   assert.deepEqual(windowSize(310, 300, NaN), windowSize(310, 300, 4 / 3));
-  for (const r of [0.5, 0.75, 1, 4 / 3, 16 / 9]) {
+  for (const r of [0.8, 1, 4 / 3, 16 / 9]) {
     const s = windowSize(332, 260, r);
     assert.ok(s.w <= 332 && Math.abs(s.w / s.h - r) < 0.02, `${r}: ${s.w}×${s.h}`);
   }
+});
+
+test('창 크기: 아주 길쭉한 그림도 너비와 높이가 범위 안이다', () => {
+  assert.deepEqual(windowSize(332, 500, 20 / 9000), { w: 200, h: 500 }); // 세로로 긴 사진: 너비 200 을 지키고 높이는 쓸 수 있는 만큼만
+  assert.deepEqual(windowSize(332, 500, 9000 / 20), { w: 332, h: 150 }); // 가로로 긴 사진: 높이 150 을 지킨다
+  assert.deepEqual(windowSize(150, 500, 20 / 9000), { w: 150, h: 500 }); // 쓸 수 있는 너비가 200 보다 좁으면 그 너비
+  for (const r of [1e-6, 0.002, 0.05, 0.2, 5, 20, 450, 1e6]) for (const [aw, mh] of [[310, 233], [332, 400], [568, 426], [700, 60]]) {
+    const s = windowSize(aw, mh, r);
+    assert.ok(s.w >= Math.min(200, aw) && s.w <= aw && s.h >= 150 && s.h <= Math.max(150, mh), `${r} ${aw}×${mh} → ${s.w}×${s.h}`);
+  }
+});
+
+test('그림 자리: 창 안에 비율대로 가운데에 담는다', () => {
+  assert.deepEqual(imageRect(400, 300, 4 / 3), { x: 0, y: 0, w: 400, h: 300 });
+  assert.deepEqual(imageRect(200, 500, 0.1), { x: 75, y: 0, w: 50, h: 500 });
+  assert.deepEqual(imageRect(300, 150, 10), { x: 0, y: 60, w: 300, h: 30 });
+  const thin = imageRect(200, 500, 20 / 9000);
+  assert.ok(thin.w > 1 && thin.w < 1.2 && thin.h === 500 && Math.abs(thin.x + thin.w / 2 - 100) < 1e-9);
+  assert.deepEqual(imageRect(200, 100, NaN), { x: 0, y: 0, w: 200, h: 100 });
+});
+
+const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const noHits = (list) => list.every((a, i) => list.every((b, j) => i >= j || !hit(a, b)));
+
+test('이름표 여럿: 하나뿐이거나 멀리 떨어져 있으면 제자리 그대로', () => {
+  const far = [{ box: { x: 20, y: 80, w: 100, h: 90 }, tw: 70, th: 24 }, { box: { x: 250, y: 150, w: 100, h: 90 }, tw: 70, th: 24 }];
+  assert.deepEqual(placeLabels(far, 400, 300), [{ x: 20, y: 56, w: 70, h: 24 }, { x: 250, y: 126, w: 70, h: 24 }]);
+  assert.deepEqual(placeLabels([], 400, 300), []);
+});
+
+test('이름표 여럿: 겹치면 뒤의 것(점수 낮은 것)이 상자 안쪽 위로 비킨다', () => {
+  const near = [{ box: { x: 100, y: 80, w: 120, h: 90 }, tw: 90, th: 24 }, { box: { x: 130, y: 84, w: 120, h: 90 }, tw: 90, th: 24 }];
+  const at = placeLabels(near, 400, 300);
+  assert.deepEqual(at[0], { x: 100, y: 56, w: 90, h: 24 }); // 앞의 것은 그대로
+  assert.deepEqual(at[1], { x: 130, y: 86, w: 90, h: 24 }); // 상자 안쪽 위(틈 2px)
+  assert.ok(noHits(at));
+});
+
+test('이름표 여럿: 안쪽 위도 막히면 안쪽 아래, 그다음은 세로로 비켜 쌓는다', () => {
+  const same = { x: 100, y: 80, w: 120, h: 90 };
+  const at = placeLabels(Array.from({ length: 6 }, () => ({ box: same, tw: 90, th: 24 })), 400, 300);
+  assert.deepEqual(at.slice(0, 4).map((p) => p.y), [56, 82, 144, 172]); // 바깥 위, 안쪽 위, 안쪽 아래, 상자 아래 바깥
+  assert.ok(noHits(at), JSON.stringify(at));
+  for (const p of at) assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= 400 && p.y + p.h <= 300);
+});
+
+test('이름표 여럿: 어떻게 놓아도 창 밖으로 나가지 않고, 5개까지는 가장 작은 창에서도 겹치지 않는다', () => {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const W = 310; const H = 233; // 360px 화면의 창
+  for (let round = 0; round < 400; round++) {
+    const n = round % 2 ? 8 : 5;
+    const items = Array.from({ length: n }, () => ({ box: { x: rnd() * W - 20, y: rnd() * H - 20, w: 20 + rnd() * 200, h: 20 + rnd() * 150 }, tw: 60 + Math.floor(rnd() * 80), th: 23 }));
+    const at = placeLabels(items, W, H);
+    assert.equal(at.length, n);
+    for (const p of at) assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= W + 1e-9 && p.y + p.h <= H + 1e-9, JSON.stringify(p));
+    // 23px 이름표 4개가 어디에 놓여 있어도 233px 안에는 27px(이름표와 틈) 넘는 빈 곳이 남는다. 그래서 5개까지는 반드시 비킬 수 있다.
+    if (n === 5) assert.ok(noHits(at), `${round}: ${JSON.stringify(at)}`);
+  }
+});
+
+test("'지금 찾은 것' 줄 줄이기: 앞의 이름을 남기고 나머지 상자 수를 적는다", () => {
+  const dets = [{ name: '사과', score: 0.9 }, { name: '컵', score: 0.8 }, { name: '사과', score: 0.7 }, { name: '책', score: 0.6 }, { name: '시계', score: 0.55 }];
+  assert.deepEqual(nowParts(dets), [{ text: '사과 2개', n: 2 }, { text: '컵', n: 1 }, { text: '책', n: 1 }, { text: '시계', n: 1 }]);
+  assert.equal(nowShort(dets, 4), '사과 2개, 컵, 책, 시계');
+  assert.equal(nowShort(dets, 9), nowLine(dets));
+  assert.equal(nowShort(dets, 3), '사과 2개, 컵, 책 외 1개');
+  assert.equal(nowShort(dets, 1), '사과 2개 외 3개');
+  assert.equal(nowShort(dets, 0), '사과 2개 외 3개'); // 이름 하나는 늘 남긴다
+  assert.equal(nowShort([{ name: '컵', score: 0.8 }, { name: '사과', score: 0.9 }, { name: '사과', score: 0.7 }], 1), '사과 2개 외 1개');
 });
 
 test('이름표 자리: 보통은 상자 왼쪽 위 바깥', () => {
@@ -162,7 +232,7 @@ test('맛보기 스타일: 새 색을 만들지 않는다', async () => {
   assert.ok(part.length > 500);
   assert.doesNotMatch(part, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|gradient|box-shadow|text-shadow|transition|animation/);
   const used = new Set([...part.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]));
-  for (const v of used) assert.ok(['--ink', '--paper', '--line', '--frame', '--ratio', '--win-w', '--now'].includes(v), v);
+  for (const v of used) assert.ok(['--ink', '--paper', '--line', '--frame', '--win-h', '--win-w', '--now'].includes(v), v);
   const js = await read('js/taste.js');
   assert.doesNotMatch(js, /#[0-9a-fA-F]{6}\b|rgba?\(/);
 });

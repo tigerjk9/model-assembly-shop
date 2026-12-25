@@ -275,6 +275,18 @@ a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4p
   .dogam { order: 7; padding-top: 14px; border-top: var(--line) solid var(--ink); }
 }
 
+/* 폭 480px 미만: 알림 줄(느린 기기, 마이크 설정, 모델이 바뀜)을 답 쪽지 아래로 내린다. 좁고 낮은 화면에서 알림이 쪽지 이름을 첫 화면 밖으로 밀지 않게.
+   그러려고 창 묶음(look)을 풀어 안의 것들을 몸통의 한 줄에 바로 놓는다. 맛보기는 따로 배치한다. */
+@media (max-width: 479.98px) {
+  .machine:not(.taste) .look { display: contents; }
+  .machine:not(.taste) .look > * { order: 1; }
+  .machine:not(.taste) .look > .notes { order: 4; }
+  .machine:not(.taste) .gauge-help { order: 5; }
+  .machine:not(.taste) .limit { order: 6; }
+  .machine:not(.taste) .all { order: 7; }
+  .machine:not(.taste) .dogam { order: 8; }
+}
+
 /* 1024px 이상: 왼쪽에 기계의 눈(창과 눈금), 오른쪽에 쪽지와 도감 칸 */
 @media (min-width: 1024px) {
   .machine-body { display: grid; grid-template-columns: minmax(0, min(52%, 572px)) minmax(0, 1fr); }
@@ -314,9 +326,11 @@ a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4p
 }
 
 /* ---- 맛보기(taste.html): 남이 가르친 탐지 기계. 같은 기계 몸통을 쓰고 새 색을 만들지 않는다(DESIGN.md '맛보기'). */
-/* 창: 탐지 기계는 넣은 그림 전체를 본다. 그래서 가운데 네모가 아니라 그림의 가로세로 비율 그대로다(--ratio 와 --win-w 는 taste.js 의 fitWindow 가 정한다). */
-.window-wide { aspect-ratio: var(--ratio, 4 / 3); max-width: var(--win-w, min(640px, 70svh)); }
+/* 창: 탐지 기계는 넣은 그림 전체를 본다. 그래서 가운데 네모가 아니라 그림의 가로세로 비율 그대로다(--win-w 와 --win-h 는 taste.js 의 fitWindow 가 정한다). */
+.window-wide { aspect-ratio: 4 / 3; max-width: var(--win-w, min(640px, 70svh)); height: var(--win-h, auto); }
 .window-wide .window-video, .window-wide .window-photo { object-fit: fill; }
+/* 아주 길쭉한 사진은 창을 그 비율로 만들 수 없다. 그때만 그림을 창 안에 비율대로 담는다(옆이나 위아래가 종이색으로 빈다). */
+.window-wide.is-boxed .window-video, .window-wide.is-boxed .window-photo { object-fit: contain; }
 /* 상자와 이름표를 그리는 판: 종이색 굵은 선 위에 잉크 선, 이름표는 잉크 바탕에 종이색 글자(taste.js 의 drawBoxes) */
 .window-boxes { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .taste .panel-actions { grid-template-columns: 1fr 1fr; width: min(100%, 22em); }
@@ -324,7 +338,9 @@ a { color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 4p
 
 /* 지금 찾은 것: 창 바로 아래의 한 줄. 두 줄 높이를 늘 차지해 이름이 늘어도 아래 것들이 밀리지 않는다. */
 .now { --now: clamp(1.3rem, 1rem + 1.3vw, 2rem); display: grid; gap: 2px; }
-.now > div { display: flex; align-items: flex-start; min-height: calc(var(--now) * 2.5); }
+.now-box { display: flex; align-items: flex-start; min-height: calc(var(--now) * 2.5); }
+/* 화면을 읽어 주는 기계에만 들리는 전체 줄(보이는 줄은 두 줄까지만 적는다) */
+.now-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .now-line { min-width: 0; font-weight: 800; font-size: var(--now); line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .now[data-found='0'] .now-line { font-weight: 500; font-size: 1em; line-height: 1.6; letter-spacing: 0; }
 .care { font-size: 0.92em; }
