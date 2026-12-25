@@ -1,6 +1,6 @@
 // 실행기(run.html): 주소의 #s=<설계서> 를 읽어 기계를 세운다. 없으면 예시 서비스를 돌린다.
 
-import { EXAMPLE, SpecError, decodeSpec, readHash } from './spec.js';
+import { EXAMPLE, SpecError, decodeSpec, encodeSpec, readHash } from './spec.js';
 import { h, mountMachine } from './machine.js';
 
 const root = document.getElementById('machine');
@@ -27,6 +27,9 @@ async function start() {
     try { spec = await decodeSpec(packed); } catch (e) { showBroken(e); return; }
   }
   document.title = `${spec.title} | 쓸모 조립소`;
+  // 고쳐 쓰기: 지금 열린 설계서를 조립 화면으로 가져간다. 조립 화면은 이것을 믿을 수 없는 입력으로 다시 살핀다.
+  const remake = document.getElementById('remake');
+  if (remake) encodeSpec(spec).then((s) => { remake.href = `make.html#s=${s}`; }).catch(() => {});
   machine = mountMachine(root, spec, { headingLevel: 1, exampleHref: 'run.html' });
 }
 

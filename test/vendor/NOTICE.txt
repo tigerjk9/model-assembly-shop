@@ -7,3 +7,6 @@
 - speech-commands-0.4.0.min.js: @tensorflow-models/speech-commands 0.4.0 (npm 꾸러미의 dist/speech-commands.min.js. 티처블 머신 소리 모델의 공식 실행 라이브러리)
 
 모두 Copyright Google LLC, Apache License 2.0 입니다. 라이선스 전문은 lib/LICENSE-tfjs.txt 에 있습니다.
+
+- jsQR-1.4.0.cjs: jsQR 1.4.0 (npm 꾸러미의 dist/jsQR.js). 앱이 그린 QR 을 실제로 읽어 같은 링크가 나오는지 보는 데에만 씁니다.
+  Copyright Cosmo Wolfe, Apache License 2.0. 라이선스 전문은 LICENSE-jsqr.txt 에 있습니다.
