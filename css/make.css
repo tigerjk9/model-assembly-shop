@@ -3,7 +3,7 @@
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0; }
-.brand a { text-decoration: none; }
+.brand a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .make-lead { font-size: 1em; font-weight: 500; line-height: 1.6; }
 
 /* ---- 조립 순서 줄 */

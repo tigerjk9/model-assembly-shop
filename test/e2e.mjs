@@ -76,6 +76,18 @@ const tensors = (page) => page.evaluate(async () => { let lo = Infinity; let hi 
 const setHidden = (page, hidden) => page.evaluate((v) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const acts = (page, where = '.controls') => page.locator(`${where} button`).allTextContents().then((t) => t.join('|'));
+// M2 부터 들머리의 '내 모델 넣어 보기'는 빈 도감을 바로 열지 않고 조립 화면(make.html)으로 간다.
+// 그래서 들머리에서 시작하는 시험은 조립 화면에서 아무것도 쓰지 않고 '다음'만 눌러 받은 링크로 실행기를 연다(빈 도감과 같은 뜻).
+// 그렇게 받은 도감의 제목은 '내 모델 도감'이 아니라 '이름 없는 도감'이다. 조립 화면 자체는 test/e2e-make.mjs 가 본다.
+const viaMake = async (page) => {
+  await page.waitForURL(/make\.html/);
+  await page.waitForSelector('#model-found:not([hidden])');
+  await page.click('#model-found [data-go="2"]');
+  await page.click('#step-2 [data-go="3"]');
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
+  await page.goto(await page.inputValue('#out-link'));
+};
 const tmSpec = (id, over = {}) => ({ v: 1, kind: 'dogam', title: '가로챈 모델 도감', by: '시험', model: `tm:${id}`, min: 0.9, unsure: '', items: [{ label: '사과', name: '사과', text: '사과 설명' }, { label: '오렌지', name: '오렌지', text: '' }], ...over });
 /** 쪽지에 차례로 나온 글을 적어 둔다(같은 글이 이어지면 한 번만). */
 const watchSlips = (page) => page.evaluate(() => {
@@ -690,7 +702,7 @@ await group('이름표 끝의 빈칸과 아주 긴 이름표: 모델이 바뀌�
   await idle(page);
   await page.fill('#entry-link', `${TM}SPACEY0001/`);
   await page.click('#entry-go');
-  await page.waitForURL(/run\.html#s=[zj]/);
+  await viaMake(page);
   await idle(page);
   check('내 모델 넣어 보기로 만든 도감에서도 안내가 뜨지 않는다', await page.locator('[data-note="changed"]').count() === 0 && await page.locator('.cell').count() === 3);
   check('80자를 넘는 이름표는 80자까지만 쓰고, 그래도 같은 답으로 맞춘다', await page.locator('.cell-name').nth(2).textContent().then((t) => Array.from(t).length === 30) && await page.locator('.cell-name').first().textContent() === '고양이');
@@ -731,7 +743,7 @@ await group('이상한 글자(글자 방향 뒤집기, 쌓인 결합 문자, 아
   await idle(page);
   await page.fill('#entry-link', `${TM}WEIRDlabel/`);
   await page.click('#entry-go');
-  await page.waitForURL(/run\.html#s=[zj]/);
+  await viaMake(page);
   await idle(page);
   check('모델의 이름표에 든 이상한 글자도 다듬고, 모델이 바뀌었다고 하지 않는다', (await text(page, '.limit')).startsWith('이 모델은 사과\u0301\u0301\u0301, 오렌지\u0301\u0301\u0301 2가지만') && await page.locator('[data-note="changed"]').count() === 0 && await overflow(page) <= 0 && errors.length === 0, await text(page, '.limit'));
   await ctx.close();
@@ -933,9 +945,9 @@ await group('들머리: 첫 화면이 예시 기계, 내 모델 넣어 보기 �
   // 성공: 코드 조각째 붙여 넣어도 된다
   await page.fill('#entry-link', `const URL = "${TM}MYMODEL123/"; let model, webcam;`);
   await page.keyboard.press('Enter');
-  await page.waitForURL(/run\.html#s=[zj]/);
+  await viaMake(page);
   await idle(page);
-  check('링크 넣기 성공: 실행기로 이동하고 제목은 내 모델 도감', (await text(page, 'h1.plate-title')) === '내 모델 도감' && await page.locator('.plate-by').count() === 0);
+  check('링크 넣기 성공: 조립 화면을 거쳐 받은 링크로 실행기가 열리고 제목은 이름 없는 도감', (await text(page, 'h1.plate-title')) === '이름 없는 도감' && await page.locator('.plate-by').count() === 0);
   check('그 모델의 이름표로 빈 도감', await page.locator('.cell-name').allTextContents().then((t) => t.join('|') === '사과|오렌지') && (await text(page, '.dogam-count')) === '찾은 것 0 / 2');
   check('주소에 모델 ID 만 든 설계서가 실린다', await page.evaluate(async () => { const { decodeSpec, readHash } = await import('./js/spec.js'); const s = await decodeSpec(readHash(location.hash)); return s.model === 'tm:MYMODEL123' && s.items.every((i) => i.text === ''); }));
   await page.setInputFiles('input[type=file]', join(FIX, 'orange.png'));
@@ -1152,9 +1164,9 @@ await group('자세 모델: 링크 넣기, 로딩, 카메라와 뼈대 선, 사�
   // 들머리에 자세 모델 링크를 넣으면 도감이 열린다
   await page.fill('#entry-link', `${TM}POSEstand1/`);
   await page.click('#entry-go');
-  await page.waitForURL(/run\.html#s=[zj]/);
+  await viaMake(page);
   await idle(page);
-  check('들머리에 자세 모델 링크를 넣으면 그 이름표로 빈 도감이 열린다', (await text(page, 'h1.plate-title')) === '내 모델 도감' && await page.locator('.cell-name').allTextContents().then((t) => t.join('|') === '서기|앉기'));
+  check('들머리에 자세 모델 링크를 넣으면 조립 화면을 거쳐 그 이름표로 빈 도감이 열린다', (await text(page, 'h1.plate-title')) === '이름 없는 도감' && await page.locator('.cell-name').allTextContents().then((t) => t.join('|') === '서기|앉기'));
   check('주소의 설계서에는 모델 종류가 없다(v1 그대로, 종류는 metadata 로 안다)', await page.evaluate(async () => { const { decodeSpec, readHash } = await import('./js/spec.js'); const s = await decodeSpec(readHash(location.hash)); return s.v === 1 && s.model === 'tm:POSEstand1' && Object.keys(s).sort().join(',') === 'by,items,kind,min,model,title,unsure,v' && s.kind === 'dogam'; }));
 
   // 설명을 붙인 설계서로 다시 연다
@@ -1535,10 +1547,10 @@ await group('소리 모델: 링크 넣기, 로딩, 마이크 켜기, 소리 그�
   check('들머리의 예시 기계를 여는 동안에는 소리 쪽 파일을 받지 않고 마이크도 묻지 않는다', requests.filter(isSoundFile).length === 0 && await page.evaluate(() => window.__gum.calls === 0 && window.__acs.length === 0));
   await page.fill('#entry-link', `${TM}TONEmodel1/`);
   await page.click('#entry-go');
-  await page.waitForURL(/run\.html#s=[zj]/);
+  await viaMake(page);
   await idle(page);
-  check('들머리에 소리 모델 링크를 넣으면 그 이름표로 빈 도감이 열린다(배경 소음은 찾을 칸이 아니다)', (await text(page, 'h1.plate-title')) === '내 모델 도감' && await page.locator('.cell-name').allTextContents().then((t) => t.join('|') === '낮은 삐|높은 삐') && (await text(page, '.dogam-count')) === '찾은 것 0 / 2');
-  check('주소의 설계서는 v1 그대로다(모델 종류도 quiet 도 없다. 배경 소음은 이름표로 짐작한다)', await page.evaluate(async () => { const { decodeSpec, readHash } = await import('./js/spec.js'); const s = await decodeSpec(readHash(location.hash)); return s.v === 1 && s.model === 'tm:TONEmodel1' && Object.keys(s).sort().join(',') === 'by,items,kind,min,model,title,unsure,v' && s.items.map((i) => i.label).join('|') === '배경 소음|낮은 삐|높은 삐'; }));
+  check('들머리에 소리 모델 링크를 넣으면 조립 화면을 거쳐 그 이름표로 빈 도감이 열린다(배경 소음은 찾을 칸이 아니다)', (await text(page, 'h1.plate-title')) === '이름 없는 도감' && await page.locator('.cell-name').allTextContents().then((t) => t.join('|') === '낮은 삐|높은 삐') && (await text(page, '.dogam-count')) === '찾은 것 0 / 2');
+  check('주소의 설계서는 v1 그대로다(모델 종류는 없다. 조립 화면이 이름표로 짐작한 배경 소음을 quiet 로 적어 준다)', await page.evaluate(async () => { const { decodeSpec, readHash } = await import('./js/spec.js'); const s = await decodeSpec(readHash(location.hash)); return s.v === 1 && s.model === 'tm:TONEmodel1' && Object.keys(s).sort().join(',') === 'by,items,kind,min,model,quiet,title,unsure,v' && s.quiet === '배경 소음' && s.items.map((i) => i.label).join('|') === '배경 소음|낮은 삐|높은 삐'; }));
 
   const packed = await pack(page, soundSpec('TONEmodel1'));
   await page.goto('about:blank');

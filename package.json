@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "e2e": "node test/e2e.mjs",
+    "e2e-make": "node test/e2e-make.mjs",
+    "e2e-taste": "node test/e2e-taste.mjs",
     "shoot": "node tools/shoot.mjs",
     "fixtures": "node tools/make_fixtures.mjs",
     "og": "node tools/make_og.mjs",
