@@ -1,0 +1,80 @@
+/* 설명서: 시험 기록 줄(조립 화면과 실행기가 같이 쓴다), 접어 두는 칸, 실행기의 '이 기계의 설명서', 인쇄용 한 장.
+   새 색은 없다. 결과는 글과 모양으로 가린다: 맞았다는 잉크 채움, 틀렸다는 굵은 잉크 테, 모르겠다고 했다는 빗금(모름은 어디서나 빗금이다). */
+
+/* ---- 접어 두는 칸 */
+.fold > summary {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px;
+  font-weight: 700; cursor: pointer; list-style: none;
+  text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ''; flex: none; width: 9px; height: 9px; margin-left: 3px; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(-45deg); }
+.fold[open] > summary::before { transform: rotate(45deg) translate(-2px, -2px); }
+.fold-body { display: grid; gap: 12px; padding: 12px 0 4px 16px; border-left: var(--line) solid var(--ink); margin-left: 7px; min-width: 0; }
+.fold-body > p { max-width: 40em; }
+
+/* ---- 시험 기록 한 줄 */
+.test-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-top: var(--line) solid var(--ink); }
+.trial { display: grid; grid-template-columns: 1.8em minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 10px 0; border-bottom: var(--line) solid var(--ink); }
+.trial-no { font-weight: 800; font-variant-numeric: tabular-nums; }
+.trial-words { display: grid; gap: 2px; min-width: 0; }
+.trial-what { font-weight: 800; line-height: 1.35; }
+.trial-odd, .trial-got { font-size: 0.9em; line-height: 1.4; }
+.trial-result { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: var(--line) solid var(--ink); font-size: 0.9em; font-weight: 800; line-height: 1.4; white-space: nowrap; }
+.trial[data-result='right'] .trial-result { background: var(--ink); color: var(--paper); }
+.trial[data-result='wrong'] .trial-result { padding: 0 6px; border-width: var(--frame); }
+.trial[data-result='unsure'] .trial-result { border-style: dashed; }
+.trial[data-result='unsure'] .trial-result::before { content: ''; flex: none; width: 12px; height: 12px; border: 1px solid var(--ink); background: var(--hatch); }
+@media (max-width: 479.98px) {
+  .trial { grid-template-columns: 1.6em minmax(0, 1fr); }
+  .trial-result { grid-column: 2; justify-self: start; }
+}
+
+/* ---- 실행기의 '이 기계의 설명서' */
+.card { margin-top: 14px; }
+.card-title { margin-top: 6px; font-size: 1em; font-weight: 800; }
+.card-trust { padding: 4px 0 4px 14px; border-left: var(--frame) solid var(--ink); font-weight: 700; white-space: pre-wrap; max-width: 40em; }
+
+/* ---- 인쇄용 한 장: 화면에서는 보이지 않는다. 시험을 마친 링크 받기 단계에서 인쇄할 때만 이 한 장만 나온다. */
+.sheet { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body.has-sheet { background: #fff; color: #000; font-size: 10pt; line-height: 1.45; }
+  body.has-sheet > .page { display: none; }
+  body.has-sheet > .sheet { display: block; color: #000; }
+  .sheet h1, .sheet h2, .sheet p, .sheet ul { margin: 0; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; padding-bottom: 3mm; border-bottom: 1.2mm solid #000; }
+  .sheet-doc { font-size: 11pt; font-weight: 800; }
+  .sheet-title { margin-top: 1mm; font-size: 19pt; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .sheet-meta { margin-top: 2mm; font-size: 10pt; font-weight: 700; }
+  .sheet-qr { flex: none; width: 34mm; text-align: center; font-size: 7pt; line-height: 1.3; }
+  .sheet-qr-canvas { display: block; width: 34mm; height: 34mm; image-rendering: pixelated; }
+  .sheet-answers { margin-top: 3mm; }
+  .sheet-limit { margin-top: 1mm; font-weight: 700; }
+  .sheet-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm; margin-top: 4mm; }
+  .sheet-block { padding: 2mm 2.5mm; border: 0.5mm solid #000; min-width: 0; }
+  .sheet-block:nth-child(2) { border-width: 1.2mm; }
+  .sheet-block:nth-child(3) { border-style: dashed; }
+  .sheet h2 { font-size: 10.5pt; font-weight: 800; }
+  .sheet-block ul { margin-top: 1mm; padding: 0; list-style: none; font-size: 9pt; }
+  .sheet-block li { padding-left: 3mm; text-indent: -3mm; overflow-wrap: anywhere; }
+  .sheet-block li::before { content: '· '; }
+  .sheet-none { margin-top: 1mm; font-size: 9pt; }
+  .sheet-trust { margin-top: 4mm; padding: 2.5mm 3mm; border: 1.2mm solid #000; }
+  .sheet-trust p { margin-top: 1mm; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sheet-lines { display: grid; }
+  .sheet-lines span { display: block; height: 8mm; border-bottom: 0.3mm solid #000; }
+  .sheet-h { margin-top: 4mm; }
+  .sheet-table { width: 100%; margin-top: 1.5mm; border-collapse: collapse; font-size: 9pt; table-layout: fixed; }
+  .sheet-table th, .sheet-table td { padding: 0.9mm 1.5mm; border: 0.3mm solid #000; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.3; }
+  .sheet-table th { font-weight: 800; border-bottom-width: 0.8mm; }
+  .sheet-table th:nth-child(1) { width: 9%; }
+  .sheet-table th:nth-child(2) { width: 27%; }
+  .sheet-table th:nth-child(3) { width: 16%; }
+  .sheet-table th:nth-child(4) { width: 22%; }
+  .sheet-table th:nth-child(5) { width: 9%; }
+  .sheet-result { font-weight: 800; }
+  .sheet-link { margin-top: 3mm; font-size: 7pt; line-height: 1.25; word-break: break-all; }
+  .sheet-link-note { margin-top: 3mm; font-size: 8.5pt; }
+  .sheet-foot { margin-top: 3mm; padding-top: 1.5mm; border-top: 0.3mm solid #000; font-size: 8pt; }
+}

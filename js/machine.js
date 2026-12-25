@@ -171,8 +171,11 @@ const CONTROLS_ROW = 48; // 창 아래 단추 한 줄의 높이(px). 단추가 �
 /**
  * root 안에 기계를 세운다.
  * options.headingLevel: 이름판 제목의 단계(실행기 1, 들머리 2). options.exampleHref: 예시 기계로 가는 주소.
+ * 조립 화면의 시험하기 단계가 쓰는 것(js/make-test.js): onEvent(무슨 일, 내용)로 방금의 판정('read')과 켜지 못한 까닭('trouble'), 준비됨('ready')을 알리고,
+ * remember 가 거짓이면 찾은 답을 이 기기에 남기지 않으며, fit 이 거짓이면 창 크기를 첫 화면에 맞추지 않는다(CSS 가 정한다).
+ * 돌려주는 것의 setMin(0.5~0.99)은 기준선을 그 자리에서 바꾼다.
  */
-export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.html' } = {}) {
+export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.html', onEvent = () => {}, remember = true, fit = true } = {}) {
   const H = (n) => `h${Math.min(6, headingLevel + n)}`;
   const storeKey = specKey(spec);
   let model = null;
@@ -194,6 +197,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   let destroyed = false;
   let dropTimer = 0;
   let slowRun = 0; // 느렸던 예측이 이어진 횟수
+  let lastOut = null; // 창에 있는 사진의 예측(기준선을 바꾸면 다시 판정한다)
   let judge = createJudge({ min: spec.min }); // 모델을 불러온 뒤 종류에 맞는 계수로 다시 만든다
   const absence = createAbsence();
   // 소리 모델
@@ -228,9 +232,11 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   const gaugePct = h('span', { class: 'gauge-pct', text: '' });
   const gaugeHatch = h('div', { class: 'gauge-hatch' });
   const gaugeFill = h('div', { class: 'gauge-fill' });
-  const minPct = Math.round(spec.min * 100);
-  const gaugeMark = h('div', { class: `gauge-mark${minPct > 82 ? ' is-end' : minPct < 18 ? ' is-start' : ''}` },
-    h('span', { class: 'gauge-mark-label', text: `기준선 ${minPct}%` }),
+  let minPct = Math.round(spec.min * 100);
+  const markClass = () => `gauge-mark${minPct > 82 ? ' is-end' : minPct < 18 ? ' is-start' : ''}`;
+  const gaugeMarkLabel = h('span', { class: 'gauge-mark-label', text: `기준선 ${minPct}%` });
+  const gaugeMark = h('div', { class: markClass() },
+    gaugeMarkLabel,
     h('span', { class: 'gauge-mark-tri', 'aria-hidden': 'true' }));
   const gaugeTrack = h('div', {
     class: 'gauge-track', role: 'meter', 'aria-label': '확신 눈금', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-valuetext': '아직 본 것이 없습니다',
@@ -502,7 +508,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
    * 창은 정사각형이라 한 변을 줄여도 다른 것의 높이는 달라지지 않으므로, 지금 놓인 자리를 재서 바로 셈한다.
    */
   function fitWindow() {
-    if (destroyed || !el.isConnected) return;
+    if (!fit || destroyed || !el.isConnected) return;
     const win = windowEl.getBoundingClientRect();
     if (!win.width) return;
     const screenH = svhProbe.offsetHeight || window.innerHeight;
@@ -528,12 +534,14 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
 
   // ---- 찾은 답 기억(이름만, 이 기기에만)
   function loadFound() {
+    if (!remember) return new Set();
     try {
       const raw = JSON.parse(localStorage.getItem(storeKey) ?? '[]');
       return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : []);
     } catch { return new Set(); }
   }
   function saveFound() {
+    if (!remember) return;
     try {
       if (found.size) localStorage.setItem(storeKey, JSON.stringify([...found]));
       else localStorage.removeItem(storeKey);
@@ -594,12 +602,14 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
         judge.reset();
         renderGauge(null, '사람이 보이지 않습니다');
         applyVerdict({ kind: 'unsure', index: -1, why: 'nobody' }, once);
+        onEvent('read', { kind: 'unsure', index: -1, why: 'nobody', top: -1, conf: 0 });
         return;
       }
     }
     const r = once ? judgeOnce(out.probs, spec.min) : judge.push(out.probs, now);
     renderGauge(r);
     applyVerdict(r.verdict, once);
+    onEvent('read', { ...r.verdict, top: r.top, conf: r.conf });
   }
 
   /** 자세를 읽는 데 오래 걸리는 기기라면 한 줄 알린다(두 장이 이어서 느릴 때. 한 장만 튄 것은 넘긴다). */
@@ -618,6 +628,24 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     el.dataset.verdict = 'none';
     renderGauge(null);
     renderSlip({ kind: 'none' });
+    onEvent('read', { kind: 'none', index: -1, top: -1, conf: 0 });
+  }
+
+  /** 기준선을 그 자리에서 바꾼다(조립 화면의 시험하기). 창에 사진이 있으면 그 사진을 새 기준선으로 다시 판정한다. */
+  function setMin(next) {
+    const m = Math.min(0.99, Math.max(0.5, Number(next) || spec.min));
+    if (m === spec.min) return;
+    spec = { ...spec, min: m };
+    minPct = Math.round(m * 100);
+    gaugeMarkLabel.textContent = `기준선 ${minPct}%`;
+    gaugeMark.className = markClass();
+    el.style.setProperty('--min', `${minPct}%`);
+    gaugeHelp.textContent = helpText();
+    judge = createJudge({ min: m, ...(isSound() ? SOUND_JUDGE : {}) });
+    if (!model) return;
+    const out = mode === 'photo' ? lastOut : null;
+    resetReadout();
+    if (out) show(out, true);
   }
 
   // ---- 모델
@@ -645,8 +673,9 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       setMode('error');
       refresh();
       showAlert(MODEL_ERROR_TITLES[err.code] ?? MODEL_ERROR_TITLES['bad-model'], err.message,
-        spec.model === 'sample' ? null : h('a', { class: 'btn', href: exampleHref, text: '예시 기계 열기' }));
+        spec.model === 'sample' || !exampleHref ? null : h('a', { class: 'btn', href: exampleHref, text: '예시 기계 열기' }));
       giveFocus();
+      onEvent('trouble', { what: 'model', title: MODEL_ERROR_TITLES[err.code] ?? MODEL_ERROR_TITLES['bad-model'], body: err.message });
       return;
     }
     const resolved = resolveItems(spec, model.labels);
@@ -668,6 +697,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     refresh(); resetReadout();
     giveFocus();
     fitWindow();
+    onEvent('ready', { kind: model.kind, labels: items.map((it) => it.label) });
   }
 
   // ---- 예측 고리(카메라와 영상이 같이 쓴다)
@@ -736,6 +766,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       URL.revokeObjectURL(videoUrl);
       videoUrl = null;
     }
+    lastOut = null;
     if (photo.width) photo.width = photo.height = 0; // 사진도 남겨 두지 않는다
     clearBones();
   }
@@ -755,6 +786,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     refresh();
     const [title, body] = CAMERA_ERRORS[code] ?? CAMERA_ERRORS.other;
     showAlert(title, body);
+    onEvent('trouble', { what: 'camera', code, title, body });
   }
 
   async function startCamera(deviceId) {
@@ -816,6 +848,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     refresh();
     const [title, body] = MIC_ERRORS[code] ?? MIC_ERRORS.other;
     showAlert(title, body, code === 'insecure' ? null : btn('mic-retry', '다시 시도', () => startMic()));
+    onEvent('trouble', { what: 'mic', code, title, body });
   }
 
   /** 반드시 단추를 누른 그 자리에서 부른다. 브라우저는 사용자가 누른 때에만 마이크와 소리 장치를 열어 준다. */
@@ -890,7 +923,9 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     // 가장 높은 답이 조용한 답(배경 소음)이면 눈금을 비우고 답 쪽지를 내지 않는다. 확신이 기준선 아래여도 '모르겠어요'라고 하지 않는다.
     const hush = quiet >= 0 && r.top === quiet;
     renderGauge(r, '듣고 있습니다', hush);
-    if (hush || (v.kind === 'answer' && v.index === quiet)) settle({ kind: 'quiet', index: -1 });
+    const still = hush || (v.kind === 'answer' && v.index === quiet);
+    onEvent('read', still ? { kind: 'quiet', index: -1, top: r.top, conf: r.conf } : { ...v, top: r.top, conf: r.conf });
+    if (still) settle({ kind: 'quiet', index: -1 });
     else if (v.kind === 'answer') { clearTimeout(lingerTimer); answerAt = now; applyVerdict(v); } else settle(v);
   }
 
@@ -959,6 +994,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       refresh();
       const out = await model.predict(img, false);
       if (mine !== token) return;
+      lastOut = out;
       show(out, true);
     } catch {
       if (mine === token) showAlert(...FILE_ERRORS.look);
@@ -1092,6 +1128,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
 
   return {
     el,
+    setMin,
     destroy() {
       destroyed = true;
       token++;

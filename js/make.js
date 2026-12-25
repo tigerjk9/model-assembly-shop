@@ -1,15 +1,21 @@
-// 조립 화면(make.html): ① 모델 넣기 → ② 틀 고르기 → ③ 내용 쓰기 → ④ 링크 받기.
+// 조립 화면(make.html): ① 모델 넣기 → ② 틀 고르기 → ③ 내용 쓰기 → ④ 시험하기 → ⑤ 링크 받기.
+// 시험하기에서 세 번 넘게(그 가운데 한 번은 배우지 않은 것으로) 시험하고 적어야 링크와 QR 이 나온다(js/trial.js 의 gate).
 // 쓰던 내용은 이 기기의 localStorage 에만 둔다. 밖으로 나가는 요청은 모델의 metadata.json 을 받는 것 하나뿐이다(js/model.js).
-// 상태와 설계서 변환은 js/make-state.js(순수), 미리보기는 js/make-preview.js, QR 은 js/qr.js 가 맡는다.
+// 상태와 설계서 변환은 js/make-state.js(순수), 미리보기는 js/make-preview.js, QR 은 js/qr.js, 시험하기는 js/make-test.js,
+// 설명서와 지시문의 글은 js/handout.js(순수), 그 그림은 js/card-view.js 가 맡는다.
 // 주소 뒤에 붙는 것: #s=<설계서> 는 고쳐 쓰려고 가져온 서비스, #tm=<모델 ID> 는 들머리에서 넣은 링크.
 // 받은 설계서도, 보관해 둔 내용도 믿을 수 없는 입력이다(decodeSpec, loadDraft 가 다시 살핀다). 글은 모두 textContent 와 value 로만 넣는다.
 
 import { h } from './dom.js';
-import { COLORS, EXAMPLE, KINDS, KIND_NAMES, LIMITS, SpecError, decodeSpec, encodeSpec, readHash } from './spec.js';
+import { COLORS, KINDS, KIND_NAMES, LIMITS, SpecError, cleanLabel, decodeSpec, readHash } from './spec.js';
 import { ModelError, fetchMetadata, modelBase, tmBase } from './model.js';
-import { COLOR_NAMES, DRAFT_KEY, KIND_LINES, MODEL_KIND_NAMES, buildSpec, draftFromSpec, emptyDraft, fields, hasWork, loadDraft, maxStep, overText, problems, saveDraft, titleOf, lostByModel, withModel } from './make-state.js';
+import { COLOR_NAMES, DRAFT_KEY, EXAMPLE_FILL, KIND_LINES, LAST_STEP, MODEL_KIND_NAMES, buildSpec, draftFromSpec, emptyDraft, fields, hasWork, loadDraft, maxStep, overText, problems, saveDraft, titleOf, lostByModel, withModel } from './make-state.js';
 import { renderPreview } from './make-preview.js';
 import { QR_DENSE, QR_MAX, drawQr, qrMatrix, qrScale } from './qr.js';
+import { gate } from './trial.js';
+import { draftLink, packLink, promptText, sheetData } from './handout.js';
+import { renderSheet } from './card-view.js';
+import { createTester } from './make-test.js';
 
 const $ = (id) => document.getElementById(id);
 const TM_MODELS = 'https://teachablemachine.withgoogle.com/models/';
@@ -20,6 +26,12 @@ let outLink = '';
 let outMatrix = null;
 let busy = false;
 let storageOk = true;
+// ④ 시험하기. 기록이나 기준선이 바뀌면 보관하고, 기준선은 ③의 칸과 미리보기에도 옮긴다.
+const tester = createTester({
+  draft: () => draft,
+  saved: () => { renderContent(); renderPv(); renderRail(); persist(); },
+  marks: () => markPicks(),
+});
 
 // ---------------------------------------------------------------- 보관(이 기기에만)
 function readStored() {
@@ -41,24 +53,31 @@ function persist() {
 // ---------------------------------------------------------------- 조립 순서 줄과 단계
 function renderRail() {
   const max = maxStep(draft);
+  const locked = gate(draft.tests, draft.modelKind);
   for (const btn of $('rail').querySelectorAll('.rail-step')) {
     const n = Number(btn.dataset.step);
     const state = n === draft.step ? 'now' : n < draft.step ? 'done' : (draft.model ? 'open' : 'todo');
     btn.parentElement.dataset.state = state;
     btn.disabled = state === 'todo';
-    btn.querySelector('.rail-state').textContent = state === 'now' ? '지금 단계' : state === 'done' ? '끝냄' : n > max ? '아직' : '';
+    btn.querySelector('.rail-state').textContent = state === 'now' ? '지금 단계' : state === 'done' ? '끝냄' : n > max ? '아직' : n === LAST_STEP && !locked.ok ? '시험 먼저' : '';
     if (state === 'now') btn.setAttribute('aria-current', 'step'); else btn.removeAttribute('aria-current');
   }
 }
 
 function showStep() {
-  for (let n = 1; n <= 4; n++) $(`step-${n}`).hidden = n !== draft.step;
+  for (let n = 1; n <= LAST_STEP; n++) $(`step-${n}`).hidden = n !== draft.step;
+  // 시험하기에서는 정지 모형 대신 실제 기계가 선다. 그 단계에 있을 때만 세우고, 떠나면 카메라와 마이크까지 놓는다.
+  const testing = draft.step === 4;
+  document.querySelector('.bench').classList.toggle('is-test', testing);
+  document.querySelector('.preview').hidden = testing;
+  if (testing) tester.enter(); else tester.leave();
+  document.body.classList.toggle('has-sheet', false);
   renderRail();
 }
 
 /** n 단계로 간다. 아직 갈 수 없으면 왜 못 가는지 그 자리에서 알리고 고칠 칸으로 초점을 옮긴다. */
 function setStep(n, { focus = true } = {}) {
-  n = Math.min(4, Math.max(1, n));
+  n = Math.min(LAST_STEP, Math.max(1, n));
   if (n > 1 && (!draft.model || draft.items.length === 0)) {
     draft.step = 1; showStep();
     sayModel('먼저 모델을 넣어 주세요. 공유 링크를 붙여 넣고 모델 확인하기를 누르거나, 예시 모델로 해 보기를 눌러 주세요.');
@@ -66,11 +85,11 @@ function setStep(n, { focus = true } = {}) {
     return;
   }
   const bad = problems(draft);
-  if (n === 4 && bad.length) {
+  if (n >= 4 && bad.length) {
     draft.step = 3; showStep();
     updateCounts();
     const status = $('content-status');
-    status.textContent = `글자 수를 넘긴 칸이 ${bad.length}개 있습니다. 줄인 뒤에 다음: 링크 받기를 다시 눌러 주세요.`;
+    status.textContent = `글자 수를 넘긴 칸이 ${bad.length}개 있습니다. 줄인 뒤에 다음: 시험하기를 다시 눌러 주세요.`;
     status.hidden = false;
     $(`f-${bad[0].id}`)?.focus();
     persist();
@@ -78,7 +97,7 @@ function setStep(n, { focus = true } = {}) {
   }
   draft.step = n;
   showStep();
-  if (n === 4) renderOut();
+  if (n === LAST_STEP) renderOut();
   persist();
   if (focus) {
     const title = $(`step-${n}-title`);
@@ -131,7 +150,7 @@ async function checkModel(pasted, { thenFocus = true } = {}) {
     setBusy(false, $('model-go'));
     // 버려질 글이 있으면 바꾸기 전에 먼저 묻는다. 그만두면 아무것도 바뀌지 않는다(보관한 것도 그대로다).
     return await swapModel(meta.labels, () => {
-      draft = withModel(draft, { ref: `tm:${found.id}`, kind: meta.kind, labels: meta.labels, link: pasted.trim() }, guess);
+      draft = putModel(draft, { ref: `tm:${found.id}`, kind: meta.kind, labels: meta.labels, link: pasted.trim() }, guess);
       renderAll();
       persist();
       if (thenFocus) $('model-found-title').focus();
@@ -144,12 +163,22 @@ async function checkModel(pasted, { thenFocus = true } = {}) {
   }
 }
 
-// 예시 모델로 해 보기: 사과와 오렌지 모델을 끼우고, 빈 칸에는 예시 글을 채워 둔다(세 틀 어느 것을 골라도 바로 링크까지 갈 수 있게).
-const EXAMPLE_EXTRA = {
-  goal: '사과와 오렌지를 모두 찾아라',
-  사과: { hint: '빨갛고 둥근 과일', do: '깨끗이 씻어서 껍질째 먹기' },
-  오렌지: { hint: '주황색이고 껍질이 두꺼운 과일', do: '껍질을 벗겨 조각으로 나누기' },
-};
+/** 모델을 끼운다. 모델이 달라져서 시험 기록이 비워졌으면 그 사실을 알린다(1단계와 시험하기 단계에 한 줄씩). */
+function putModel(d, model, guess) {
+  const had = d.tests.length;
+  const next = withModel(d, model, guess);
+  const text = had > 0 && next.tests.length === 0 ? `모델이 바뀌어서 시험 기록 ${had}개를 비웠습니다. 새 모델로 다시 시험해 주세요.` : '';
+  if (text || d.model !== next.model) sayCleared(text);
+  return next;
+}
+function sayCleared(text) {
+  $('model-note').textContent = text;
+  $('model-note').hidden = !text;
+  tester.note(text);
+}
+
+// 예시 모델로 해 보기: 사과와 오렌지 모델을 끼우고, 빈 칸에는 예시 글을 채워 둔다(세 틀 어느 것을 골라도 바로 시험까지 갈 수 있게).
+// 채워 주는 글은 js/make-state.js 의 EXAMPLE_FILL 에 있다. 그 글 그대로인 칸은 직접 쓴 것으로 세지 않는다.
 const exampleTitle = (kind) => `사과와 오렌지 ${KIND_NAMES[kind]}`;
 
 async function useSample() {
@@ -168,18 +197,18 @@ async function useSample() {
 
 function fillSample(meta) {
   {
-    draft = withModel(draft, { ref: 'sample', kind: meta.kind, labels: meta.labels, link: '' });
+    draft = putModel(draft, { ref: 'sample', kind: meta.kind, labels: meta.labels, link: '' });
     for (const it of draft.items) {
-      const ex = EXAMPLE.items.find((x) => x.label === it.label);
+      const ex = EXAMPLE_FILL.items[it.label];
       if (!ex) continue;
       if (!it.text.trim()) it.text = ex.text;
-      if (!it.hint.trim()) it.hint = EXAMPLE_EXTRA[it.label]?.hint ?? '';
-      if (!it.do.trim()) it.do = EXAMPLE_EXTRA[it.label]?.do ?? '';
+      if (!it.hint.trim()) it.hint = ex.hint;
+      if (!it.do.trim()) it.do = ex.do;
       it.color = ex.color ?? it.color;
     }
     if (!draft.title.trim()) draft.title = exampleTitle(draft.kind);
-    if (!draft.unsure.trim()) draft.unsure = EXAMPLE.unsure;
-    if (!draft.goal.trim()) draft.goal = EXAMPLE_EXTRA.goal;
+    if (!draft.unsure.trim()) draft.unsure = EXAMPLE_FILL.unsure;
+    if (!draft.goal.trim()) draft.goal = EXAMPLE_FILL.goal;
     $('model-link').value = '';
     renderAll();
     setStep(2);
@@ -187,7 +216,14 @@ function fillSample(meta) {
 }
 
 /** 사라질 답의 이름을 읽기 좋게: 'ㄱ', 'ㄴ', 'ㄷ' 외 2개 */
-const nameList = (names) => `${names.slice(0, 4).map((n) => `'${n}'`).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}개` : ''}`;
+const NAME_SHOWN = 20; // 묻는 상자에서 답 이름 하나를 보여 주는 길이. 넘으면 줄임표를 붙인다.
+const shortName = (n) => (Array.from(n).length > NAME_SHOWN ? `${Array.from(n).slice(0, NAME_SHOWN).join('')}…` : n);
+const nameList = (names) => `${names.slice(0, 4).map((n) => `'${shortName(n)}'`).join(', ')}${names.length > 4 ? ` 외 ${names.length - 4}개` : ''}`;
+function closeIncoming() {
+  const box = $('incoming');
+  box.hidden = true;
+  box.replaceChildren();
+}
 
 /**
  * 모델을 바꾼다. 새 모델에 없는 답에 쓴 글이 있으면 무엇이 사라지는지 알리고 먼저 묻는다(서비스를 가져올 때와 같은 자리, 같은 모양).
@@ -200,7 +236,7 @@ function swapModel(labels, apply, { title = '모델을 바꾸면 쓴 글이 사�
   if (lost.length === 0) { apply(); return Promise.resolve(true); }
   return new Promise((resolve) => {
     const box = $('incoming');
-    const close = () => { box.hidden = true; box.replaceChildren(); };
+    const close = closeIncoming;
     box.replaceChildren(
       h('p', { class: 'alert-title', text: title }),
       h('p', { class: 'alert-body', text: `${lead} 없는 답이 ${lost.length}개 있습니다: ${nameList(lost)}. 바꾸면 그 답에 쓴 이름과 설명이 지워집니다. 이름표가 같은 답에 쓴 글과 제목, 만든 사람은 그대로 둡니다.` }),
@@ -304,6 +340,8 @@ function renderContent() {
   if (draft.modelKind === 'audio' || typeof draft.quiet === 'string') {
     const select = h('select', { id: 'f-quiet', 'aria-describedby': 'h-quiet' },
       draft.items.map((it) => { const o = h('option', { value: `l:${it.label}`, text: it.label }); o.selected = draft.quiet === it.label; return o; }),
+      // 지금 모델에는 있지만 쓴 내용의 답에는 없는 이름표(모델이 바뀐 서비스를 가져와 쓴 글을 그대로 둔 경우)
+      (() => { if (!draft.quiet || draft.items.some((it) => it.label === draft.quiet)) return null; const o = h('option', { value: `l:${draft.quiet}`, text: `${draft.quiet}(지금 모델의 답)` }); o.selected = true; return o; })(),
       (() => { const o = h('option', { value: 'none', text: '없음(모든 답을 보통 답으로 봅니다)' }); o.selected = !draft.quiet; return o; })());
     select.addEventListener('change', () => { draft.quiet = select.value === 'none' ? '' : select.value.slice(2); renderContent(); changed(); });
     parts.push(h('div', { class: 'group' }, h('div', { class: 'field', 'data-field': 'quiet' },
@@ -350,7 +388,6 @@ function updateCounts() {
 // ---------------------------------------------------------------- 조립 중인 기계(미리보기)
 const picks = h('div', { class: 'pv-picks' }); // 미리 볼 답 고르기(기계 위)
 const tools = h('div', { class: 'pv-tools' }); // 시험해 보기(기계 아래)
-let tryGen = 0;
 
 function renderPv() {
   const info = renderPreview($('pv'), draft, shown);
@@ -365,43 +402,71 @@ function renderPv() {
     radio.addEventListener('change', () => { if (radio.checked) { shown = value; renderPv(); } });
     return h('label', { class: 'chip' }, radio, h('span', { text }));
   };
-  const tryLink = h('a', { class: 'btn', id: 'pv-try', target: '_blank', rel: 'noopener', text: draft.model === 'sample' ? '예시 모델로 시험해 보기' : '내 모델로 시험해 보기' });
+  // 시험은 이 화면의 ④ 시험하기에서 한다. 시험 전에는 실행기 링크를 내주지 않는다(시험 없이 나눠 주는 길이 되지 않게).
+  const tryLink = h('button', { type: 'button', class: 'btn', id: 'pv-try', text: draft.model === 'sample' ? '예시 모델로 시험해 보기' : '내 모델로 시험해 보기' });
   const tryNote = h('p', { class: 'hint', id: 'pv-try-note' });
   picks.replaceChildren(
     h('fieldset', { class: 'pv-pick' }, h('legend', { text: '미리 볼 답' }),
       h('div', { class: 'chips' }, info.pickable.map((i) => chip(i, info.names[i])), chip('unsure', '모르겠어요'))));
   tools.replaceChildren(h('div', { class: 'pv-try' }, tryLink, tryNote));
   if (focused !== null) picks.querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-  const spec = buildSpec(draft);
-  if (!spec) {
+  if (problems(draft).length) {
     tryLink.setAttribute('aria-disabled', 'true');
     tryNote.textContent = '글자 수를 넘긴 칸을 줄이면 시험해 볼 수 있습니다.';
     return;
   }
-  tryNote.textContent = '새 창에서 실제 기계가 열립니다. 카메라나 마이크는 거기서 켭니다.';
-  const mine = ++tryGen;
-  tryLink.href = 'run.html'; // 주소가 만들어지기 전에도 키보드로 갈 수 있게 자리를 잡아 둔다(바로 아래에서 바뀐다)
-  encodeSpec(spec).then((packed) => { if (mine === tryGen && tryLink.isConnected) tryLink.href = `run.html#s=${packed}`; }).catch(() => {});
+  tryLink.dataset.go = '4';
+  tryNote.textContent = '4단계 시험하기로 갑니다. 거기서 실제 모델이 돕니다. 카메라나 마이크는 거기서 켭니다.';
 }
 
-// ---------------------------------------------------------------- ④ 링크 받기
+// ---------------------------------------------------------------- ⑤ 링크 받기
 let outGen = 0;
+
+/** 시험을 마치지 않았으면 무엇이 모자란지만 적고 링크와 QR 은 내지 않는다. */
+function renderLocked() {
+  const g = gate(draft.tests, draft.modelKind);
+  $('out-locked').hidden = g.ok;
+  $('out-ready').hidden = !g.ok;
+  if (!g.ok) $('out-missing').replaceChildren(...g.missing.map((x) => h('li', { text: x })));
+  document.body.classList.toggle('has-sheet', g.ok && draft.step === LAST_STEP);
+  return g.ok;
+}
+
+const CARD_NOTES = {
+  off: () => '설명서는 링크에 싣지 않았습니다. 인쇄한 종이에만 나옵니다.',
+  none: () => '설명서에 실을 것이 없습니다.',
+  full: (p) => `서비스 화면에서 '이 기계의 설명서'를 누르면 믿으면 안 되는 때와 시험 기록 ${p.tests}개가 보입니다.${p.total > p.tests ? ` 기록은 최근 ${p.tests}개까지 싣습니다(모두 ${p.total}개).` : ''} 링크를 가진 사람은 누구나 볼 수 있습니다.`,
+  cut: (p) => `링크가 QR 에 들어가게 하려고 시험 기록은 최근 ${p.tests}개만 실었습니다(모두 ${p.total}개). 인쇄한 설명서에는 줄이지 않고 나옵니다.`,
+  dropped: () => '링크가 길어서 설명서는 링크에 싣지 못했습니다. 답의 설명을 줄이면 실립니다. 인쇄한 설명서에는 그대로 나옵니다.',
+};
+
 async function renderOut() {
   const mine = ++outGen;
-  const spec = buildSpec(draft);
-  if (!spec) return;
   // 새 링크가 나오기 전의 짧은 틈에 앞의 링크를 복사하거나 내려받지 않게 먼저 비운다
   outLink = ''; outMatrix = null;
   $('out-link').value = '';
-  const packed = await encodeSpec(spec);
-  if (mine !== outGen) return;
-  outLink = new URL(`run.html#s=${packed}`, location.href).href;
+  const open = renderLocked();
+  if (!open) { const c = $('qr'); c.hidden = true; c.width = c.height = 0; $('sheet').replaceChildren(); return; }
+  if ($('f-trust').value !== draft.trust) $('f-trust').value = draft.trust;
+  $('c-trust').textContent = `${Array.from(draft.trust).length} / ${LIMITS.trust}`;
+  $('f-share').checked = draft.share;
+  const pack = await packLink(draft, location.href, QR_MAX);
+  if (mine !== outGen || !pack) return;
+  outLink = pack.link;
   $('out-link').value = outLink;
   $('out-len').textContent = `${outLink.length.toLocaleString('ko-KR')}자`;
   $('out-open').href = outLink;
   $('out-status').textContent = '';
+  $('card-note').textContent = CARD_NOTES[pack.card](pack);
+  const g = draft.tests;
+  $('manual-sum').textContent = `시험 기록 ${g.length}개: 맞았다 ${g.filter((t) => t.result === 'right').length}번, 틀렸다 ${g.filter((t) => t.result === 'wrong').length}번, 모르겠다고 했다 ${g.filter((t) => t.result === 'unsure').length}번.`;
+  const text = promptText(draft);
+  $('grow-text').value = text;
+  $('grow-len').textContent = `${text.length.toLocaleString('ko-KR')}자`;
+  $('grow-status').textContent = '';
   const canvas = $('qr');
   outMatrix = qrMatrix(outLink);
+  drawSheet();
   if (!outMatrix) {
     canvas.hidden = true; canvas.width = canvas.height = 0;
     $('qr-save').hidden = true;
@@ -414,6 +479,48 @@ async function renderOut() {
   $('qr-note').textContent = outLink.length > QR_DENSE
     ? '휴대폰이나 태블릿의 카메라로 찍으면 서비스가 열립니다. 링크가 길어서 QR 칸이 촘촘합니다. 잘 안 읽히면 화면을 크게 띄우거나, 다시 고치기를 눌러 답의 설명을 줄여 주세요.'
     : '휴대폰이나 태블릿의 카메라로 찍으면 서비스가 열립니다. 내려받은 그림을 학습지나 발표 자료에 붙여도 됩니다.';
+}
+
+/** 인쇄용 한 장을 지금 내용으로 다시 그린다. 화면에서는 보이지 않고 인쇄할 때만 나온다(css/card.css). QR 은 종이에서 잘 읽히게 검정과 흰색으로 그린다. */
+function drawSheet() {
+  let qr = null;
+  if (outMatrix) {
+    qr = h('canvas', { class: 'sheet-qr-canvas', role: 'img', 'aria-label': '서비스 링크가 담긴 QR 코드' });
+    drawQr(qr, outMatrix, { scale: qrScale(outMatrix, 720, 3), ink: '#000000', paper: '#FFFFFF' });
+  }
+  renderSheet($('sheet'), sheetData(draft, outLink, Boolean(outMatrix)), qr);
+}
+
+function printSheet() {
+  if (!outLink) return;
+  drawSheet();
+  window.print();
+}
+
+async function copyText(text, box, status, okText) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    try { box.focus(); box.select(); ok = document.execCommand('copy'); } catch { ok = false; }
+  }
+  status.textContent = ok ? okText : '복사하지 못했습니다. 위의 칸을 눌러 모두 고른 뒤 직접 복사해 주세요.';
+}
+
+// 믿으면 안 되는 때를 쓰거나 싣기를 바꾸면 링크와 설명서, 지시문을 다시 만든다(쓰는 동안에는 잠깐 모았다가).
+let outTimer = 0;
+function outChanged() {
+  persist();
+  clearTimeout(outTimer);
+  outTimer = setTimeout(async () => {
+    const active = document.activeElement;
+    await renderOut();
+    if (active && active !== document.activeElement && active.isConnected) active.focus({ preventScroll: true });
+  }, 250);
+}
+
+// 초안 링크(다른 기기에서 이어 하기): 조립 화면으로만 열린다. 시험 기록은 싣지 않는다.
+async function renderAway() {
+  $('away-status').textContent = '';
+  $('away-link').value = await draftLink(draft, location.href);
 }
 
 async function copyLink() {
@@ -451,6 +558,9 @@ function askReset() {
     draft = emptyDraft(); shown = 0; outLink = ''; outMatrix = null;
     try { localStorage.removeItem(DRAFT_KEY); } catch { /* 저장이 막힌 기기 */ }
     actions.replaceChildren(resetBtn);
+    closeIncoming(); // 묻던 것이 있었으면 그것도 거둔다(지운 내용을 두고 묻는 상자가 남지 않게)
+    sayCleared('');
+    $('sheet').replaceChildren();
     $('model-link').value = '';
     sayModel('');
     renderAll();
@@ -477,13 +587,25 @@ async function refreshModel() {
     if (draft.model !== ref) return;
     const guess = await guessFor(meta.kind);
     // 서비스를 만든 뒤에 모델의 답이 바뀌었으면, 지금 모델에 없는 답에 쓴 글을 말없이 버리지 않고 먼저 묻는다.
+    const asked = lostByModel(draft, meta.labels).length > 0;
     await swapModel(meta.labels, () => {
-      draft = withModel(draft, { ref, kind: meta.kind, labels: meta.labels }, guess);
+      draft = putModel(draft, { ref, kind: meta.kind, labels: meta.labels }, guess);
       renderAll();
       persist();
+      if (asked) $(`step-${draft.step}-title`).focus(); // 누른 단추가 사라졌으니 초점을 지금 단계의 제목으로
     }, {
       title: '이 서비스의 모델이 바뀌었습니다', lead: '지금 모델에는', yes: '지금 모델에 맞추기', no: '쓴 글 그대로 두기',
-      onNo: () => { draft.modelKind = meta.kind; renderAll(); persist(); $(`step-${draft.step}-title`).focus(); },
+      onNo: () => {
+        draft.modelKind = meta.kind;
+        // 소리 모델: 배경 소음 칸이 실행기가 실제로 할 일과 같은 것을 보여 주게, 지금 모델에서 정해지는 조용한 답을 그대로 적어 둔다.
+        // (설계서에 적힌 이름표가 지금 모델에 없으면 실행기는 이름표로 짐작한다. 그 짐작한 답의 이름표, 없으면 빈 글이다.)
+        if (meta.kind === 'audio') {
+          const clean = meta.labels.map(cleanLabel);
+          const at = typeof draft.quiet === 'string' && draft.quiet !== '' && clean.includes(draft.quiet) ? clean.indexOf(draft.quiet) : draft.quiet === '' ? -1 : guess(clean);
+          draft.quiet = at >= 0 ? clean[at] : '';
+        }
+        renderAll(); persist(); $(`step-${draft.step}-title`).focus();
+      },
     });
   } catch (e) {
     if (draft.model !== ref) return;
@@ -492,8 +614,9 @@ async function refreshModel() {
 }
 
 function adopt(spec) {
-  draft = draftFromSpec(spec);
+  draft = draftFromSpec(spec); // 가져온 서비스의 시험 기록과 설명서는 가져오지 않는다. 시험은 내가 새로 한다.
   shown = 0;
+  sayCleared('');
   $('model-link').value = draft.link;
   renderAll();
   setStep(3);
@@ -547,7 +670,7 @@ async function start() {
   $('model-link').value = draft.link;
   renderAll();
   showStep();
-  if (draft.step === 4) renderOut();
+  if (draft.step === LAST_STEP) renderOut();
   persistNow();
 
   const hash = location.hash;
@@ -565,8 +688,8 @@ async function start() {
     if (draft.step !== 1) { draft.step = 1; showStep(); }
     $('model-link').value = `${TM_MODELS}${tm[1]}/`;
     const ok = await checkModel($('model-link').value);
-    // 모델 바꾸기를 그만뒀으면 있던 단계로 돌아간다
-    if (!ok && swapRefused && draft.step !== was) { draft.step = was; showStep(); persist(); }
+    // 모델 바꾸기를 그만뒀으면 있던 단계로 돌아간다(초점도 그 단계의 제목으로. 링크 칸은 이제 안 보인다)
+    if (!ok && swapRefused && draft.step !== was) { draft.step = was; showStep(); if (was === LAST_STEP) renderOut(); persist(); $(`step-${was}-title`).focus({ preventScroll: true }); }
   }
 }
 
@@ -589,6 +712,15 @@ $('model-form').addEventListener('submit', (ev) => { ev.preventDefault(); checkM
 $('model-link').addEventListener('input', () => { if (!$('model-status').hidden) sayModel(''); });
 $('model-sample').addEventListener('click', useSample);
 $('out-copy').addEventListener('click', copyLink);
+$('sheet-print').addEventListener('click', printSheet);
+$('f-trust').addEventListener('input', () => { draft.trust = $('f-trust').value; $('c-trust').textContent = `${Array.from(draft.trust).length} / ${LIMITS.trust}`; outChanged(); });
+$('f-share').addEventListener('change', () => { draft.share = $('f-share').checked; outChanged(); });
+$('grow-copy').addEventListener('click', () => { if ($('grow-text').value) copyText($('grow-text').value, $('grow-text'), $('grow-status'), '지시문을 복사했습니다.'); });
+$('grow-text').addEventListener('focus', () => $('grow-text').select());
+$('test-away').addEventListener('toggle', () => { if ($('test-away').open) renderAway(); });
+$('away-copy').addEventListener('click', async () => { if (!$('away-link').value) await renderAway(); if ($('away-link').value) copyText($('away-link').value, $('away-link'), $('away-status'), '초안 링크를 복사했습니다. 다른 기기에서 열어 이어서 하세요.'); });
+$('away-link').addEventListener('focus', () => $('away-link').select());
+window.addEventListener('beforeprint', () => { if (outLink && draft.step === LAST_STEP) drawSheet(); });
 $('qr-save').addEventListener('click', saveQr);
 $('out-link').addEventListener('focus', () => $('out-link').select());
 resetBtn.addEventListener('click', askReset);

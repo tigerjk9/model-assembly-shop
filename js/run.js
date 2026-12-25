@@ -2,6 +2,7 @@
 
 import { EXAMPLE, SpecError, decodeSpec, encodeSpec, readHash } from './spec.js';
 import { h, mountMachine } from './machine.js';
+import { cardDetails } from './card-view.js';
 
 const root = document.getElementById('machine');
 let machine = null;
@@ -31,6 +32,10 @@ async function start() {
   const remake = document.getElementById('remake');
   if (remake) encodeSpec(spec).then((s) => { remake.href = `make.html#s=${s}`; }).catch(() => {});
   machine = mountMachine(root, spec, { headingLevel: 1, exampleHref: 'run.html' });
+  // 만든 사람이 시험해 보고 적은 설명서가 실려 있으면 기계 아래에 접어 둔다(설계서의 card. 없으면 아무것도 두지 않는다).
+  document.querySelector('details.card')?.remove();
+  const card = cardDetails(spec);
+  if (card) root.after(card);
 }
 
 // 같은 화면에서 주소 뒤만 바뀌면(다른 서비스 링크를 붙여 넣음) 처음부터 다시 세운다.

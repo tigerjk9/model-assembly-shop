@@ -213,3 +213,46 @@ legend { padding: 0; }
 @media (hover: hover) {
   .btn[aria-disabled='true']:hover { background: var(--paper); color: var(--ink); }
 }
+
+/* ---- ④ 시험하기: 정지 모형 대신 실제 기계가 서고, 그 아래에 적어 두는 칸과 시험 기록 */
+.bench.is-test { grid-template-columns: minmax(0, 1fr); }
+.step-test > p { max-width: 46em; }
+.note-line { padding: 4px 0 4px 14px; border-left: var(--frame) solid var(--ink); font-weight: 700; }
+.test-machine { min-width: 0; }
+.test-machine .window { max-width: min(360px, 56svh); }
+.test-machine .plate-title { font-size: clamp(1.2rem, 1rem + 1vw, 1.7rem); }
+.test-machine .privacy { display: none; } /* 시험하기에서는 찾은 답을 남기지 않는다. 남는 것은 적어 두는 칸 아래에 따로 적는다 */
+.test-desk { display: grid; gap: 26px; min-width: 0; }
+.test-form, .test-side, .test-log { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.test-got { padding: 10px 14px; border: var(--frame) solid var(--ink); font-weight: 800; font-size: 1.1em; line-height: 1.4; }
+.test-form[data-ready='false'] .test-got { border: var(--line) dashed var(--ink); padding: 12px 16px; font-weight: 500; font-size: 1em; }
+.picks { display: grid; gap: 6px; }
+.picks legend { float: left; width: 100%; margin-bottom: 6px; font-weight: 800; }
+.picks .hint { clear: both; }
+.test-form[data-ready='true'] .chip.is-off { border-style: dotted; cursor: not-allowed; text-decoration: line-through; text-decoration-thickness: 2px; }
+.chip.is-off input { cursor: not-allowed; }
+.test-gate { font-weight: 700; }
+.test-gate[data-ok='true'] { padding: 8px 12px; background: var(--ink); color: var(--paper); }
+@media (min-width: 900px) {
+  .test-desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
+}
+
+/* ---- ⑤ 링크 받기: 시험 전에는 잠겨 있다(점선은 '아직') */
+.rail ol { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.locked { border-style: dashed; }
+.missing { display: grid; gap: 4px; margin-top: 8px; padding-left: 14px; border-left: var(--frame) solid var(--ink); font-weight: 700; }
+.out-ready { display: grid; gap: 14px; min-width: 0; }
+.out-ready > p { max-width: 40em; }
+.manual { display: grid; gap: 12px; padding-top: 16px; border-top: var(--line) solid var(--ink); }
+.manual > p { max-width: 40em; }
+.manual-sum { font-weight: 700; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.check input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.grow-text { font-size: 0.85em; line-height: 1.5; resize: vertical; }
+@media (max-width: 699.98px) {
+  .rail ol { gap: 4px; }
+  .rail li + li::before { left: -4px; width: 4px; }
+  .rail-step { padding: 6px 4px; }
+  .rail li[data-state='now'] .rail-step { padding: 4px 2px; }
+  .rail-name { font-size: 0.74em; }
+}
