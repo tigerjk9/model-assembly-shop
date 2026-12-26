@@ -1,5 +1,5 @@
 // 화면 찍기
-//   node tools/shoot.mjs               대표 6장(390px 과 1366px 의 대기, 답, 모름)을 1배 밀도로 screenshots/ 에 둔다.
+//   node tools/shoot.mjs               대표 8장(들머리, 답, 모름, 조립 화면의 시험하기, 맛보기, 수업 안내. 390px 과 1366px 에서 골라)을 1배 밀도로 screenshots/ 에 둔다.
 //   node tools/shoot.mjs --all [폴더]  기준 화면 5개에서 모든 장면을 찍는다(검수용). 폴더를 안 주면 임시 폴더에 둔다.
 // 가로 넘침과 콘솔 오류 수도 함께 적는다. 하나라도 있으면 종료 코드 1.
 // 카메라는 직접 그린 사과 그림을 비추는 가짜 장치(test/fixtures/apple.mjpeg)이고, 티처블 머신 주소는 가로채 시험용 모델을 내준다.
@@ -18,7 +18,8 @@ const { chromium } = require('playwright');
 const FIX = join(ROOT, 'test', 'fixtures');
 const ALL = process.argv[2] === '--all';
 const OUT = ALL ? resolve(process.argv[3] ?? join(tmpdir(), 'ssmo-shots')) : join(ROOT, 'screenshots');
-// 기준 화면(DESIGN.md '배치'). 대표 6장은 그중 둘만 쓴다.
+// 기준 화면(DESIGN.md '배치'). 대표 그림은 그중 둘만 쓰고, 장면마다 아래 KEEP 에 적은 폭만 남긴다(저장소에 두는 그림은 8장, 2MB 아래. test/logic.test.mjs).
+const KEEP = new Set(['390-1-idle', '1366-2-answer', '390-3-unsure', '390-4-make-test', '1366-4-make-test', '1366-5-taste', '390-6-lesson', '1366-6-lesson-flow']);
 const SCREENS = ALL ? [[360, 640], [390, 844], [1024, 768], [1366, 768], [1920, 1080]] : [[390, 844], [1366, 768]];
 await mkdir(OUT, { recursive: true });
 if (!ALL) for (const f of await readdir(OUT)) if (f.endsWith('.png')) await rm(join(OUT, f));
@@ -73,7 +74,7 @@ for (const [w, h] of SCREENS) {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 0) { overflow++; console.log(`  넘침 ${w} ${name}: ${over}px`); }
     // 푸터의 프로필 그림 자리는 잉크색 네모로 찍힌다(coverProfilePicture).
-    await page.screenshot({ path: join(OUT, `${w}-${name}.png`), fullPage: full });
+    if (ALL || KEEP.has(`${w}-${name}`)) await page.screenshot({ path: join(OUT, `${w}-${name}.png`), fullPage: full });
     if (!keep) await page.close();
   };
   const packed = (page, spec) => page.evaluate(async (s) => (await import('./js/spec.js')).encodeSpec(s), spec);
@@ -107,6 +108,33 @@ for (const [w, h] of SCREENS) {
   await page.click('summary');
   await page.waitForTimeout(300);
   await shot(page, '3-unsure');
+
+  // 4. 조립 화면의 시험하기: 예시 모델로 사과 그림을 넣어 답을 붙잡은 채(물음에 붙잡은 답의 이름이 들어간다)
+  page = await open('make.html');
+  await page.click('#model-sample');
+  await page.waitForSelector('#step-2:not([hidden])');
+  await page.click('#step-2 [data-go="3"]');
+  await page.waitForSelector('#step-3:not([hidden])');
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+  await page.setInputFiles('#test-machine input[type=file]', join(FIX, 'apple.png'));
+  await page.waitForFunction(() => document.getElementById('test-form').dataset.ready === 'true', null, { timeout: 60000 });
+  await page.check('#t-known', { force: true });
+  await shot(page, '4-make-test');
+
+  // 5. 맛보기: 직접 그린 그림(벽시계와 정지 표지판)을 넣어 상자가 쳐진 채
+  page = await open('taste.html');
+  await page.waitForSelector('.taste[data-state="idle"]', { timeout: 120000 });
+  await page.setInputFiles('.taste input[type=file]', join(FIX, 'things.png'));
+  await page.waitForFunction(() => Number(document.querySelector('.taste').dataset.found) > 0, null, { timeout: 60000 });
+  await shot(page, '5-taste');
+
+  // 6. 수업 안내: 첫 화면과, 1차시의 시간 눈금과 흐름 표가 보이는 자리(끝까지 찍으면 그림이 너무 길다)
+  page = await open('lesson.html');
+  await page.waitForSelector('#lesson-print:not([hidden])');
+  await shot(page, '6-lesson', { full: false, keep: true });
+  await page.evaluate(() => window.scrollTo(0, document.getElementById('one-title').getBoundingClientRect().top + window.scrollY - 12));
+  await shot(page, '6-lesson-flow', { full: false });
 
   if (ALL) {
     // 2b. 들머리에서 카메라를 켠 첫 화면
