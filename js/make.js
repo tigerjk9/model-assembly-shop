@@ -514,9 +514,11 @@ function outChanged() {
   persist();
   clearTimeout(outTimer);
   outTimer = setTimeout(async () => {
+    if (draft.step !== LAST_STEP) return; // 그사이 다른 단계로 갔다. 돌아올 때 새로 만든다.
     const active = document.activeElement;
     await renderOut();
-    if (active && active !== document.activeElement && active.isConnected) active.focus({ preventScroll: true });
+    // 다시 그리느라 초점을 잃었을 때만 돌려준다. 그사이 다른 칸으로 옮겨 갔으면 쓰던 글이 앞 칸에 들어가지 않게 그대로 둔다.
+    if (active?.isConnected && (!document.activeElement || document.activeElement === document.body)) active.focus({ preventScroll: true });
   }, 250);
 }
 
