@@ -426,6 +426,13 @@ await group('수업 안내의 말이 앱과 같다: 단추와 칸의 이름, 설
   const printers = [];
   for (const f of ['run.html', 'taste.html', 'make.html']) if ((await read(f)).includes('id="sheet-print"')) printers.push(f);
   check('설명서 인쇄 단추는 조립 화면에만 있고, 안내도 그렇게 적는다', printers.join() === 'make.html' && guide.includes('설명서는 만든 기기의 조립 화면에서만 인쇄됩니다.'), printers.join());
+  const { QR_MAX } = await import('../js/qr.js');
+  const { NEED_TESTS } = await import('../js/trial.js');
+  check('안내에 적은 숫자(QR 의 글자 수, 링크가 열리는 기록 수)가 앱의 값과 같다', guide.includes(`링크가 ${QR_MAX.toLocaleString('ko-KR')}자를 넘으면`) && guide.includes(`시험 기록이 ${NEED_TESTS}개 이상`) && guide.includes(`시험 기록이 ${NEED_TESTS}개보다 적거나`), `${QR_MAX} ${NEED_TESTS}`);
+  // 링크로 이어 고칠 때 비워지는 것을 안내가 모두 적는다
+  const { draftFromSpec } = await import('../js/make-state.js');
+  const kept = draftFromSpec({ v: 1, model: 'sample', kind: 'dogam', title: '제목', by: '', items: [{ label: '사과', name: '사과', text: '', color: 'red' }], min: 0.9, unsure: '', card: { trust: '빨간 공', tests: [{ what: '공', got: 0, pct: 99, result: 'wrong', odd: true }] } });
+  check("링크로 이어 가면 시험 기록과 '믿으면 안 되는 때'가 비고, 안내도 그렇게 적는다", kept.title === '제목' && kept.tests.length === 0 && kept.trust === '' && guide.includes("이때 시험 기록과 '믿으면 안 되는 때'는 따라오지 않으니 새로 적습니다."), JSON.stringify([kept.title, kept.tests, kept.trust]));
 });
 
 await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 4000))]);

@@ -2003,6 +2003,87 @@ await group('소리 모델: 무음 안내는 한 곳(답 쪽지 자리)만 읽�
   await b.close();
 });
 
+await group('멈춘 영상의 첫 장면: 켜자마자 멈춤, 답이 나오기 전에 멈춤, 자동 재생이 막힘, 멈춘 채 다른 영상, 가려졌다 돌아옴', async () => {
+  const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const { ctx, page, errors } = await open(b, 'run.html');
+  await idle(page);
+  const put = (f) => page.setInputFiles('.machine input[type=file]', join(FIX, f));
+  const look = () => page.evaluate(() => { const m = document.querySelector('.machine'); return { verdict: m.dataset.verdict, name: m.querySelector('.slip-name')?.textContent ?? '', pct: m.querySelector('.gauge-pct').textContent, paused: m.querySelector('video').paused, at: m.querySelector('video').currentTime }; });
+  const judged = () => page.waitForFunction(() => document.querySelector('.machine').dataset.verdict !== 'none', null, { timeout: 8000 }).catch(() => {});
+  // window.__stop: 'now' 켜지는 순간 멈춤, 숫자면 그만큼(ms) 뒤에 멈춤, 'seen' 이면 멈출 때의 판정을 적어 둔다
+  await page.evaluate(() => {
+    const v = document.querySelector('.machine video');
+    const m = document.querySelector('.machine');
+    v.addEventListener('play', () => { const stop = () => { window.__at = m.dataset.verdict; v.pause(); }; if (window.__stop === 'now') stop(); else if (window.__stop !== undefined) setTimeout(stop, window.__stop); });
+  });
+  const seen = [];
+  for (let i = 0; i < 8; i += 1) {
+    await page.evaluate(() => { window.__stop = 'now'; });
+    await put('apple-then-orange.webm');
+    await page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'video' && document.querySelector('.machine video').paused);
+    await judged();
+    seen.push(await look());
+    await page.click('[data-act="close"]');
+  }
+  check('영상이 켜지자마자 멈춰도 빈 그림이 아니라 첫 장면(사과)을 읽는다(여덟 번)', seen.every((s) => s.paused && s.verdict === 'answer' && s.name === '사과' && parseInt(s.pct, 10) >= 90), JSON.stringify(seen));
+
+  await page.evaluate(() => { window.__stop = 90; });
+  await put('apple-then-orange.webm');
+  await page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'video' && document.querySelector('.machine video').paused && document.querySelector('.machine video').currentTime > 0);
+  await judged();
+  const early = { ...(await look()), before: await page.evaluate(() => window.__at) };
+  check("첫 그림이 나온 뒤, 답이 나오기 전에 멈추면 그 장면을 한 번 판정한다('처음부터'를 거치지 않고)", early.before === 'none' && early.paused && early.verdict === 'answer' && early.name === '사과', JSON.stringify(early));
+  await page.click('[data-act="close"]');
+
+  // 첫 그림이 나왔다는 알림이 늦으면 그때까지 판정을 미룬다. 알림이 아예 없는 브라우저에서는 조금 기다렸다 판정한다.
+  await page.evaluate(() => { window.__stop = 'now'; const v = document.querySelector('.machine video'); v.requestVideoFrameCallback = (fn) => { window.__drawn = fn; return 1; }; });
+  await put('apple-then-orange.webm');
+  await page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'video' && document.querySelector('.machine video').paused);
+  await page.waitForTimeout(700);
+  const waiting = await look();
+  await page.evaluate(() => window.__drawn());
+  await judged();
+  const told = await look();
+  check('첫 그림이 나오기 전에는 판정하지 않고, 나오면 판정한다', waiting.paused && waiting.verdict === 'none' && told.verdict === 'answer' && told.name === '사과', JSON.stringify([waiting, told]));
+  await page.click('[data-act="close"]');
+  await page.evaluate(() => { document.querySelector('.machine video').requestVideoFrameCallback = undefined; });
+  await put('apple-then-orange.webm');
+  await page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'video' && document.querySelector('.machine video').paused);
+  await judged();
+  const old = await look();
+  check('첫 그림을 알려 주지 않는 브라우저에서도 첫 장면을 읽는다', old.paused && old.verdict === 'answer' && old.name === '사과', JSON.stringify(old));
+  await page.click('[data-act="close"]');
+  await page.evaluate(() => { delete document.querySelector('.machine video').requestVideoFrameCallback; });
+
+  // 자동 재생이 막힌 기기: 두 영상 모두 0초에 멈춰 있다. 앞 영상의 확률을 다음 영상에 쓰면 안 된다.
+  await page.evaluate(() => { window.__stop = undefined; const v = document.querySelector('.machine video'); v.play = () => Promise.reject(new DOMException('blocked', 'NotAllowedError')); });
+  await put('apple-then-orange.webm');
+  await judged();
+  const first = await look();
+  await put('orange-blink.webm');
+  await page.waitForFunction(() => document.querySelector('.slip-name')?.textContent === '오렌지', null, { timeout: 8000 }).catch(() => {});
+  const second = await look();
+  check('자동 재생이 막혀도 첫 장면을 판정해 둔다', first.paused && first.at === 0 && first.verdict === 'answer' && first.name === '사과', JSON.stringify(first));
+  check('멈춘 채 같은 때(0초)의 다른 영상을 넣으면 새 영상을 읽는다', second.paused && second.at === 0 && second.name === '오렌지', JSON.stringify(second));
+
+  // 가려진 동안에는 판정하지 않고, 돌아오면 판정한다
+  await page.click('[data-act="close"]');
+  await page.evaluate(() => { delete document.querySelector('.machine video').play; window.__stop = 'now'; });
+  await put('apple-then-orange.webm');
+  await page.waitForFunction(() => document.querySelector('.machine').dataset.state === 'video' && document.querySelector('.machine video').paused);
+  await judged();
+  await page.evaluate(() => { window.__stop = undefined; document.querySelector('[data-act="restart"]').click(); document.querySelector('.machine video').pause(); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(500);
+  const away = await look();
+  await setHidden(page, false);
+  await judged();
+  const back = await look();
+  check('멈춘 순간 화면이 가려졌다 돌아오면 그 장면을 판정한다', away.verdict === 'none' && back.paused && back.verdict === 'answer' && back.name === '사과', JSON.stringify([away, back]));
+  check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+  await b.close();
+});
+
 await srv.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n참고: ${notes.join(' / ')}`);
