@@ -1892,6 +1892,35 @@ await group('M3 검수에서 남은 것: 물음에 붙잡은 답의 이름, 놓�
   check('실행기: 기준선을 바꾸는 칸이 없고, 끝난 영상은 마지막 장면의 답 쪽지를 남긴다(살펴보고 있습니다에 머물지 않는다)', await run.page.evaluate(() => document.querySelectorAll('input[type=range]').length === 0 && document.querySelector('.machine').dataset.verdict === 'answer' && document.querySelector('.slip-name').textContent === '오렌지') && run.errors.length === 0, run.errors.join(' | '));
   await run.ctx.close();
 });
+await group('링크를 다시 만드는 사이에 다른 칸으로 옮겨도 초점을 빼앗지 않는다', async () => {
+  const { ctx, page, errors } = await open(browser, 'make.html');
+  await page.click('#model-sample');
+  await page.click('#step-2 [data-go="3"]');
+  await page.click('#step-3 [data-go="4"]');
+  await passTests(page);
+  await page.click('#step-4 [data-go="5"]');
+  await outLink(page);
+  // 앱이 글을 모았다가 링크를 다시 만들기 시작하는 바로 그때(250ms) 다음 칸으로 옮긴다
+  const move = (steps) => page.evaluate(async ([back, from, to]) => {
+    const trust = document.getElementById('f-trust');
+    trust.focus(); trust.value += '가'; trust.dispatchEvent(new Event('input', { bubbles: true }));
+    setTimeout(() => document.getElementById(to).focus(), 250);
+    if (back) document.querySelector('.rail-step[data-step="3"]').click();
+    document.getElementById(from).focus();
+    await new Promise((ok) => setTimeout(ok, 900));
+    return document.activeElement.id;
+  }, steps);
+  const same = await move([false, 'f-trust', 'f-share']);
+  check('5단계에서 글을 쓰고 곧바로 다음 칸으로 가면 초점이 그 칸에 머문다', same === 'f-share', same);
+  const other = await move([true, 'f-title', 'f-by']);
+  check('5단계에서 글을 쓰고 3단계로 가서 칸을 옮기면 초점이 그 칸에 머문다(쓴 글이 앞 칸에 들어가지 않는다)', other === 'f-by', other);
+  await page.click('.rail-step[data-step="5"]');
+  const link = await outLink(page);
+  check('5단계로 돌아오면 고친 글이 링크에 실린다', (await specOf(page, link)).card.trust.endsWith('가가'), JSON.stringify((await specOf(page, link)).card.trust));
+  check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
 await browser.close();
 await srv.close();
 

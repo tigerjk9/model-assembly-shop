@@ -945,7 +945,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       } else if (resumeVideo) {
         resumeVideo = false;
         video.play().catch(() => {});
-      }
+      } else if (video.paused) lastSceneVerdict(); // 멈춘 순간 가려져서 판정하지 못한 장면
     }
   }
 
@@ -1023,6 +1023,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
       const timer = setTimeout(() => done(false), 15000);
       video.addEventListener('loadeddata', onData);
       video.addEventListener('error', onBad);
+      whenDrawn(mine);
       video.src = url;
     });
     if (mine !== token || destroyed) return; // 그사이 다른 것을 넣었다. 이 주소는 그때 이미 놓였다.
@@ -1035,7 +1036,15 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     setMode('video');
     refresh(); resetReadout();
     if (document.hidden) { resumeVideo = true; return; }
-    try { await video.play(); } catch { if (mine === token) refresh(); /* 자동 재생이 막히면 '이어 보기'를 눌러 시작한다 */ }
+    try { await video.play(); } catch { if (mine === token) { refresh(); lastSceneVerdict(); } /* 자동 재생이 막히면 첫 장면을 판정해 두고, '이어 보기'를 눌러 시작한다 */ }
+  }
+
+  // 첫 그림이 화면에 나오기 전에 영상을 옮겨 그리면 빈 그림이 된다(켜자마자 멈춘 때). 나온 것을 확인하고 나서 정지 장면을 판정한다.
+  let drawnFor = 0; // 첫 그림이 나온 영상의 token
+  function whenDrawn(mine) {
+    const drawn = () => { if (mine !== token) return; drawnFor = mine; if (mode === 'video' && video.paused && !document.hidden) lastSceneVerdict(); };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(drawn);
+    else video.addEventListener('loadeddata', () => setTimeout(drawn, 200), { once: true }); // 알려 주지 않는 브라우저에서는 조금 기다린다
   }
 
   const toggleVideo = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
@@ -1053,6 +1062,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
   let still = null; // 마지막으로 살핀 정지 장면 { mine, at, out }. out 이 없으면 아직 살피는 중이다.
   async function judgeStill() {
     if (!model || mode !== 'video' || !(video.paused || video.ended) || video.readyState < 2) return;
+    if (drawnFor !== token || video.seeking) return; // 아직 볼 그림이 없다. 첫 그림이 나오거나 장면이 다 옮겨지면 그때 다시 부른다.
     const mine = token;
     const at = video.currentTime;
     if (still && still.mine === mine && still.at === at) {
