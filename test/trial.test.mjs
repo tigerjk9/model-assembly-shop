@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { EXAMPLE, LIMITS, SpecError, decodeSpec, encodeSpec, validateSpec } from '../js/spec.js';
 import { EXAMPLE_FILL, STEPS, buildSpec, canExport, draftFromSpec, emptyDraft, loadDraft, lostByModel, maxStep, saveDraft, specFromDraft, withModel } from '../js/make-state.js';
-import { CARD_STEPS, NEED_TESTS, TEST_KEEP, addTest, cardFor, cleanTest, cleanTests, gate, gotCell, gotLine, gotText, pctText, resultChoices, sortTests } from '../js/trial.js';
+import { ASK_NAME, CARD_STEPS, NEED_TESTS, TEST_KEEP, addTest, askLines, askName, cardFor, cleanTest, cleanTests, gate, gotCell, gotLine, gotText, pctText, resultChoices, sortTests } from '../js/trial.js';
 import { SHEET_LINK, SHEET_NAMES, draftLink, inQuote, packLink, promptText, sheetData, testLine } from '../js/handout.js';
 import { QR_DENSE, QR_MAX, qrMatrix } from '../js/qr.js';
 
@@ -23,6 +23,34 @@ test('고를 수 있는 결과: 모르겠다고 했으면 그것뿐, 배우지 �
   assert.deepEqual(resultChoices(-1, true), ['unsure']);
   assert.deepEqual(resultChoices(0, true), ['wrong']);
   assert.deepEqual(resultChoices(1, false), ['right', 'wrong']);
+});
+
+test('적는 칸의 물음: 붙잡은 답이 있으면 그 이름으로 묻는다(긴 이름은 줄이고, 모르겠어요와 배우지 않은 것은 따로)', () => {
+  const names = ['사과', '귤', '가'.repeat(30)];
+  // 답이 없을 때와 보고만 있을 때는 이름 없이 묻는다
+  assert.deepEqual(askLines({ names }), { kind: '무엇을 비췄나요?', result: '기계의 답은 어땠나요?', why: '' });
+  assert.deepEqual(askLines({ reading: { got: 0 }, names }), { kind: '무엇을 비췄나요?', result: '기계의 답은 어땠나요?', why: '기계의 답이 맞았는지 틀렸는지 골라 주세요.' });
+  assert.match(askLines({ reading: { got: -1 }, names }).why, /^기계가 모르겠다고 했습니다/);
+  assert.match(askLines({ reading: { got: 0 }, odd: true, names }).why, /^배우지 않은 것인데 답을 냈습니다/);
+  // 붙잡았으면 세 줄 모두 붙잡은 답의 이름으로 묻는다. 이름 뒤에 조사를 붙이지 않는다(받침이 있든 없든 같은 문장).
+  for (const [got, n] of [[0, '사과'], [1, '귤']]) {
+    assert.deepEqual(askLines({ reading: { got }, held: true, names }), { kind: `붙잡은 답(${n})이 나왔을 때 무엇을 비췄나요?`, result: `붙잡은 답(${n})이 맞았나요?`, why: `붙잡은 답(${n})이 맞았는지 틀렸는지 골라 주세요.` });
+  }
+  const odd = askLines({ reading: { got: 0 }, held: true, odd: true, names });
+  assert.equal(odd.result, '붙잡은 답(사과)이 맞았나요?');
+  assert.match(odd.why, /그래서 결과는 '틀렸다'입니다/);
+  // 긴 이름은 12자에서 자르고 줄임표를 붙인다(쌍으로 된 글자도 반으로 쪼개지 않는다)
+  assert.equal(ASK_NAME, 12);
+  assert.equal(askName('가'.repeat(12)), '가'.repeat(12));
+  assert.equal(askName('가'.repeat(13)), `${'가'.repeat(12)}…`);
+  assert.equal(askName('😀'.repeat(13)), `${'😀'.repeat(12)}…`);
+  assert.equal(askLines({ reading: { got: 2 }, held: true, names }).result, `붙잡은 답(${'가'.repeat(12)}…)이 맞았나요?`);
+  // 모르겠어요를 붙잡았을 때
+  assert.deepEqual(askLines({ reading: { got: -1 }, held: true, names }), { kind: "기계가 '모르겠어요'라고 했을 때 무엇을 비췄나요?", result: "붙잡은 답은 '모르겠어요'입니다.", why: "기계가 모르겠다고 했습니다. 그래서 결과는 '모르겠다고 했다'입니다." });
+  // 모델 종류마다 묻는 말이 다르다. 이름이 없는 자리는 '답 N'으로 부른다.
+  assert.equal(askLines({ reading: { got: 0 }, held: true, names, modelKind: 'audio' }).kind, '붙잡은 답(사과)이 나왔을 때 어떤 소리를 들려줬나요?');
+  assert.equal(askLines({ reading: { got: -1 }, held: true, names, modelKind: 'pose' }).kind, "기계가 '모르겠어요'라고 했을 때 어떤 자세를 했나요?");
+  assert.equal(askLines({ reading: { got: 5 }, held: true, names }).result, '붙잡은 답(답 6)이 맞았나요?');
 });
 
 test('기록 하나 다듬기: 글은 30자로 자르고, 확신은 0~100 정수로, 앞뒤가 안 맞는 기록은 버린다', () => {

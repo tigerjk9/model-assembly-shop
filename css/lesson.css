@@ -1,0 +1,163 @@
+/* 수업 안내(lesson.html): 선생님이 읽고 인쇄하는 안내. 조립식 판별 기계의 '수업용 작업 지시서'다(DESIGN.md '수업 안내').
+   새 색은 없다. 종이와 잉크뿐이고, 답의 색은 틀을 줄인 모형 속 예시 답에만 있다(css/make.css 의 .kpic 을 그대로 쓴다).
+   이 화면에만 있는 부품은 시간 눈금 하나다. 확신 눈금과 같은 문법(잉크 테 막대, 아래의 눈금 숫자)으로 한 차시 40분을 나눠 보여 준다. */
+
+.lesson { display: grid; gap: clamp(30px, 5vw, 56px); }
+.lesson p, .lesson dd { max-width: 46em; }
+
+/* ---- 머리: 제목, 두 차시를 묶는 물음, 네 단추 */
+.lesson-head { display: grid; gap: 12px; justify-items: start; }
+.lesson-head h1 { font-weight: 800; font-size: clamp(1.9rem, 1.3rem + 2.6vw, 3.2rem); line-height: 1.15; letter-spacing: -0.02em; }
+/* 물음은 기계의 이름판과 같은 판에 적는다(잉크 바탕에 종이색 글자). 이 수업의 이름이 이 물음이라는 뜻이다 */
+.lesson p.lesson-ask { max-width: none; }
+.lesson-ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; width: 100%; padding: clamp(10px, 1.6vw, 16px) var(--pad); background: var(--ink); color: var(--paper); }
+.lesson-ask-key { border: 1.5px solid var(--paper); padding: 0 0.45em; font-size: 0.9em; font-weight: 500; white-space: nowrap; }
+.lesson-ask-line { font-weight: 800; font-size: clamp(1.35rem, 1rem + 1.5vw, 2.1rem); line-height: 1.25; letter-spacing: -0.01em; }
+.lesson-actions { margin-top: 4px; }
+.print-only { display: none; }
+
+/* ---- 구역: 굵은 잉크 선 아래에 제목 */
+.part { display: grid; gap: 14px; padding-top: clamp(16px, 2.6vw, 26px); border-top: var(--frame) solid var(--ink); min-width: 0; }
+.part h2 { font-weight: 800; font-size: clamp(1.35rem, 1rem + 1.5vw, 2.1rem); line-height: 1.25; letter-spacing: -0.01em; }
+.part-note { padding: 4px 0 4px 14px; border-left: var(--frame) solid var(--ink); font-weight: 700; }
+
+/* ---- 사실 목록(준비, 막히는 곳, 하지 않는 것): 이름과 설명. 넓은 화면에서는 두 줄로 나눈다 */
+.facts { display: grid; gap: 0 clamp(28px, 4vw, 56px); margin: 0; }
+.facts > div { display: grid; gap: 4px; align-content: start; padding-block: 12px; border-top: var(--line) solid var(--ink); min-width: 0; }
+.facts > div:first-child { border-top: 0; padding-top: 0; }
+.facts dt { font-weight: 800; line-height: 1.4; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts > div:nth-child(2) { border-top: 0; padding-top: 0; }
+}
+
+/* ---- 시간 눈금: 한 차시 40분. 칸의 너비가 걸리는 시간이고, 진한 칸이 중심 활동이다 */
+.clock { display: grid; gap: 8px; }
+.clock-note { font-size: 0.9em; }
+.clock-track {
+  display: flex; margin: 0 0 2em; padding: 0; list-style: none;
+  height: clamp(44px, 34px + 1.6vw, 60px); border: 3px solid var(--ink); background: var(--paper);
+}
+.seg { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; padding-inline: 2px; }
+.seg + .seg { border-left: var(--line) solid var(--ink); }
+.seg[data-min='5'] { flex-grow: 5; }
+.seg[data-min='6'] { flex-grow: 6; }
+.seg[data-min='7'] { flex-grow: 7; }
+.seg[data-min='8'] { flex-grow: 8; }
+.seg[data-min='10'] { flex-grow: 10; }
+.seg[data-min='12'] { flex-grow: 12; }
+.seg[data-core] { background: var(--ink); color: var(--paper); }
+.seg-name { font-weight: 800; font-size: clamp(0.75rem, 0.6rem + 0.7vw, 1rem); line-height: 1.15; letter-spacing: -0.02em; text-align: center; white-space: nowrap; }
+/* 눈금 숫자: 칸이 시작하는 분. 막대 아래에 눈금 선과 함께 적는다(마지막 칸만 끝나는 분도 적는다) */
+.seg-at, .seg-end { position: absolute; top: 100%; margin-top: 15px; color: var(--ink); font-size: 0.75em; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seg-at { left: -1px; transform: translateX(-50%); }
+.seg-end { right: -3px; transform: translateX(50%); }
+/* 눈금 선은 바탕색이 아니라 테두리로 긋는다(바탕색을 찍지 않는 인쇄에서도 남게) */
+.seg-at::before, .seg-end::before { content: ''; position: absolute; bottom: 100%; left: 50%; width: 0; height: 9px; margin: 0 0 1px -1px; border-left: 2px solid var(--ink); }
+.seg:first-child .seg-at { left: -3px; transform: none; }
+.seg:first-child .seg-at::before { left: 1px; }
+.seg:last-child .seg-end { right: -3px; transform: none; }
+.seg:last-child .seg-end::before { left: auto; right: 0; margin-left: 0; }
+
+/* ---- 차시 흐름 표: 시간, 하는 일, 교사가 할 말, 학생이 하는 일 */
+.flow { width: 100%; border-collapse: collapse; text-align: left; }
+.flow caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.flow th, .flow td { padding: 12px 16px 12px 0; vertical-align: top; border-top: var(--line) solid var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.flow thead th { padding-block: 6px; border-top: 0; font-size: 0.9em; font-weight: 800; white-space: nowrap; }
+.flow tbody th { font-weight: 800; line-height: 1.4; }
+.flow .flow-time { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow .flow-say { font-weight: 700; }
+.flow tr > :last-child { padding-right: 0; }
+.flow thead th:nth-child(1) { width: 6.2em; }
+.flow thead th:nth-child(2) { width: 22%; }
+.flow thead th:nth-child(3) { width: 34%; }
+.core-tag { display: inline-block; margin-left: 4px; padding: 0 8px; background: var(--ink); color: var(--paper); font-size: 0.75em; font-weight: 800; line-height: 1.6; white-space: nowrap; vertical-align: 0.1em; }
+/* 좁은 화면: 표를 풀어 한 줄씩 쌓는다. 칸마다 무엇인지 이름을 앞에 적는다 */
+@media (max-width: 767.98px) {
+  .flow, .flow tbody, .flow tr, .flow th, .flow td { display: block; }
+  .flow thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .flow tr { display: grid; gap: 6px; padding-block: 14px; border-top: var(--line) solid var(--ink); }
+  .flow tbody th, .flow tbody td { padding: 0; border-top: 0; }
+  .flow tbody th { font-size: 1.1em; }
+  .flow td[data-label]::before { content: attr(data-label); display: block; font-size: 0.85em; font-weight: 800; }
+  .flow-say { padding-left: 12px !important; border-left: var(--frame) solid var(--ink); }
+}
+
+/* ---- 핵심 물음 */
+.asks { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.asks li { display: grid; align-content: start; gap: 4px; padding-block: 14px; border-top: var(--line) solid var(--ink); }
+.asks strong { font-weight: 800; font-size: clamp(1.1rem, 1rem + 0.6vw, 1.5rem); line-height: 1.35; letter-spacing: -0.01em; }
+.asks span { max-width: 46em; }
+
+/* ---- 틀 세 가지: 조립 화면의 '틀 고르기'와 같은 모형 옆에 맞는 수업 장면 */
+.frames { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.frames li { display: grid; grid-template-columns: clamp(104px, 30%, 168px) minmax(0, 1fr); align-items: start; align-content: start; gap: clamp(12px, 3vw, 20px); min-width: 0; }
+.frame-words { display: grid; gap: 4px; min-width: 0; }
+.frame-words h3 { font-weight: 800; font-size: 1.2em; line-height: 1.3; }
+@media (min-width: 1024px) {
+  .frames { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+  .frames li { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .frames .kpic { width: min(100%, 220px); }
+}
+
+/* ---- 인쇄: A4 세로 두 쪽. 흰 종이에 검정만 쓴다. 바탕색을 찍지 않는 프린터에서도 읽히게, 진한 칸은 채움 대신 굵은 테로 바꾼다.
+   앞쪽에는 준비와 두 차시의 흐름이, 뒤쪽에는 찾아볼 것(핵심 물음, 틀, 막히는 곳, 하지 않는 것)이 온다. 쪽을 억지로 나누지는 않는다
+   (글자 너비가 조금 다른 브라우저에서 세 쪽이 되지 않게). 구역과 표의 줄은 쪽 사이에서 쪼개지지 않게만 한다. */
+@media print {
+  @page { size: A4 portrait; margin: 11mm 12mm; }
+  html, body.is-lesson { background: #fff; color: #000; }
+  body.is-lesson { font-size: 8.6pt; line-height: 1.36; }
+  .is-lesson * { color: #000 !important; }
+  .is-lesson .page { max-width: none; margin: 0; padding: 0; }
+  .is-lesson .top { padding: 0 0 1mm; gap: 0 5mm; }
+  .is-lesson .brand { font-size: 11pt; }
+  .is-lesson .brand a { min-height: 0; }
+  .is-lesson .lead { font-size: 7.5pt; }
+  /* 쪽을 넘는 격자는 브라우저가 잘못 쪼갠다. 인쇄에서는 위에서 아래로 흐르는 보통 덩이로 둔다 */
+  .lesson, .part, .clock { display: block; }
+  .lesson p, .lesson dd, .asks span { max-width: none; }
+  .lesson-head { gap: 0.8mm; }
+  .lesson-head h1 { font-size: 14pt; }
+  .lesson-ask { gap: 0 3mm; padding: 1mm 2.5mm; background: #fff; border: 0.8mm solid #000; }
+  .lesson-ask-key { border: 0.25mm solid #000; padding: 0 1.2mm; font-size: 7.5pt; }
+  .lesson-ask-line { font-size: 12pt; }
+  .lesson-actions, .is-lesson .foot img, .is-lesson .foot-links, .frames .kpic { display: none; }
+  .print-only { display: block; }
+  .lesson-where { font-size: 7.5pt; }
+  .part { margin-top: 2.6mm; padding-top: 1.2mm; border-top: 0.8mm solid #000; }
+  .part > * + * { margin-top: 1.2mm; }
+  .part h2 { font-size: 11pt; break-after: avoid; }
+  .part-ref { break-inside: avoid; }
+  .part-note { padding: 0 0 0 2.5mm; border-left: 0.8mm solid #000; }
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 6mm; }
+  .facts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .facts > div { gap: 0.2mm; padding-block: 1mm; border-top: 0.25mm solid #000; break-inside: avoid; }
+  .facts > div:nth-child(-n+3), .facts-4 > div { border-top: 0; padding-top: 0; }
+  .clock-note { font-size: 7.5pt; }
+  .clock-track { height: 6.5mm; margin: 1mm 0 5.6mm; border: 0.5mm solid #000; background: #fff; break-inside: avoid; }
+  .seg + .seg { border-left: 0.3mm solid #000; }
+  .seg[data-core] { background: #fff; outline: 1.1mm solid #000; outline-offset: -1.1mm; }
+  .seg-name { font-size: 8pt; }
+  .seg-at, .seg-end { margin-top: 2.2mm; font-size: 7pt; }
+  .seg-at::before, .seg-end::before { height: 1.6mm; margin-left: -0.15mm; border-left: 0.3mm solid #000; }
+  .seg:first-child .seg-at { left: 0; }
+  .seg:first-child .seg-at::before { left: 0; margin-left: 0; }
+  .seg:last-child .seg-end { right: 0; }
+  .flow th, .flow td { padding: 0.9mm 3mm 0.9mm 0; border-top: 0.25mm solid #000; }
+  .flow thead th { padding-block: 0.4mm; font-size: 7.5pt; }
+  .flow tr { break-inside: avoid; }
+  .flow thead th:nth-child(1) { width: 15mm; }
+  .flow thead th:nth-child(2) { width: 21%; }
+  .flow thead th:nth-child(3) { width: 37%; }
+  .core-tag { padding: 0 1.2mm; background: #fff; border: 0.5mm solid #000; font-size: 7pt; line-height: 1.35; }
+  .asks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 7mm; }
+  .asks li { gap: 0.2mm; padding-block: 1.2mm; border-top: 0.25mm solid #000; break-inside: avoid; }
+  .asks li:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+  .asks strong { font-size: 9.5pt; }
+  .frames { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6mm; }
+  .frames li { grid-template-columns: minmax(0, 1fr); }
+  .frame-words { gap: 0.2mm; }
+  .frame-words h3 { font-size: 9.5pt; }
+  .is-lesson .foot { margin-top: 3mm; padding-top: 1.2mm; border-top: 0.25mm solid #000; font-size: 7.5pt; }
+}

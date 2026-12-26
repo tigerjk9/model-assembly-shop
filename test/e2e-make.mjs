@@ -1424,6 +1424,8 @@ await group('시험하기(바뀌는 카메라): 적기 시작하면 답을 붙�
     await page.fill('#t-what', '빨간 사과');
     await page.waitForFunction(() => !document.getElementById('test-live').hidden, null, { timeout: 60000 });
     check(`${w}px: 화면이 오렌지로 바뀌어도 붙잡은 답은 그대로이고, 기계가 지금 다른 답을 낸다고 알려 준다`, (await got()) === held && (await text(page, '#test-live')).includes('오렌지') && (await text(page, '#test-live')).includes('기록은 붙잡은 답으로') && await page.locator('#t-right').isChecked(), await text(page, '#test-live'));
+    const asks = await page.evaluate(() => ['test-ask', 'test-result-ask', 'test-why'].map((id) => document.getElementById(id).textContent));
+    check(`${w}px: 화면이 오렌지로 바뀐 뒤에도 물음은 붙잡은 답의 이름(사과)으로 묻는다. 지금 화면의 답(오렌지)으로 묻지 않는다`, asks[0] === '붙잡은 답(사과)이 나왔을 때 무엇을 비췄나요?' && asks[1] === '붙잡은 답(사과)이 맞았나요?' && asks.every((a) => !a.includes('오렌지')), asks.join(' | '));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}fix-test-held-${w}.png`, fullPage: true });
     check(`${w}px: 붙잡은 동안 가로 넘침 0, 누르는 것 44px`, await overflow(page) <= 0 && (await small(page)).length === 0, JSON.stringify(await small(page)));
     await page.click('#test-add');
@@ -1732,6 +1734,163 @@ await group('붙잡기(사진): 상황마다 붙잡은 답·고른 것·쓴 글�
   check('답을 기다리던 중에 단계를 떠났다 돌아오면: 기다리던 것도, 고른 것도 비어 있다. 새로 온 답을 저절로 붙잡지 않는다', a.armed === 'true' && a.picks === 't-odd' && b.armed === 'false' && b.picks === '' && c2.held === 'false' && c2.picks === '' && /^기계의 답: 오렌지 \(/.test(c2.got), j(a, b, c2));
   check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
   await ctx.close();
+});
+await group('M3 검수에서 남은 것: 물음에 붙잡은 답의 이름, 놓은 뒤 남은 글 알림, 모두 지우기가 4단계 글까지 비움, 멈춘 영상과 기준선', async () => {
+  const { ctx, page, errors } = await open(browser, 'make.html');
+  const state = () => page.evaluate(() => { const f = document.getElementById('test-form'); const t = (id) => document.getElementById(id).textContent; return { held: f.dataset.held, armed: f.dataset.armed, picks: ['t-known', 't-odd', 't-right', 't-wrong', 't-unsure'].filter((id) => document.getElementById(id).checked).join(), what: document.getElementById('t-what').value, count: t('c-t-what'), got: t('test-got'), ask: t('test-ask'), result: t('test-result-ask'), why: t('test-why'), status: document.getElementById('test-status').hidden ? '' : t('test-status') }; });
+  const j = (...xs) => xs.map((x) => JSON.stringify(x)).join(' → ');
+  const KEPT = '쓴 글은 그대로 있습니다. 새 답에 맞는지 보세요.';
+  const setMin = (v) => page.evaluate((x) => { const r = document.getElementById('t-min'); r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+  const mach = () => page.evaluate(() => { const m = document.querySelector('#test-machine .machine'); const v = m.querySelector('video'); return { state: m.dataset.state, verdict: m.dataset.verdict, slip: m.querySelector('.slip').textContent, gauge: m.querySelector('.gauge-name').textContent, ended: v.ended, paused: v.paused }; });
+  await page.click('#model-sample');
+  await page.click('#step-2 [data-go="3"]');
+  await page.fill('#f-item-1-name', '아주아주 길게 지은 오렌지의 화면 이름입니다'); // 24자: 물음에서는 12자로 줄인다
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+
+  // ---- 1) 물음에 붙잡은 답의 이름
+  let a = await state();
+  check('답이 없을 때의 물음: 이름 없이 묻는다', a.ask === '무엇을 비췄나요?' && a.result === '기계의 답은 어땠나요?' && a.why === '', j(a));
+  await shoot(page, 'apple.png');
+  a = await state();
+  check('답을 보고만 있을 때(붙잡기 전): 아직 이름 없이 묻는다', a.held === 'false' && a.ask === '무엇을 비췄나요?' && a.result === '기계의 답은 어땠나요?' && a.why === '기계의 답이 맞았는지 틀렸는지 골라 주세요.', j(a));
+  await page.fill('#t-what', '글부터 씀');
+  a = await state();
+  check('글부터 써서 붙잡으면: 배운 것인가와 결과를 묻는 말, 그 아래 한 줄에 붙잡은 답의 이름(사과)이 들어간다', a.held === 'true' && a.ask === '붙잡은 답(사과)이 나왔을 때 무엇을 비췄나요?' && a.result === '붙잡은 답(사과)이 맞았나요?' && a.why === '붙잡은 답(사과)이 맞았는지 틀렸는지 골라 주세요.', j(a));
+  check('물음은 묶음의 이름(legend)이라 화면을 읽어 주는 기계도 같은 말을 읽는다', await page.evaluate(() => document.getElementById('test-ask').tagName === 'LEGEND' && document.getElementById('test-result-ask').tagName === 'LEGEND'));
+  await page.check('#t-known', { force: true });
+  await page.click('#test-add');
+  a = await state();
+  check('결과를 고르지 않고 기록하기를 누르면: 알림도 붙잡은 답의 이름으로 묻는다', a.status === '붙잡은 답(사과)이 맞았는지 틀렸는지 골라 주세요.' && await trials(page) === 0, j(a));
+  await page.check('#t-odd', { force: true });
+  a = await state();
+  check('배우지 않은 것으로 바꾸면: 물음의 이름은 그대로이고 아래 한 줄은 왜 틀렸다인지 알린다', a.result === '붙잡은 답(사과)이 맞았나요?' && a.why.includes('배운 답 가운데 하나로만 답합니다') && a.picks === 't-odd,t-wrong', j(a));
+
+  // ---- 2) 놓은 뒤 남은 글 알림(다른 사진, 다시 보기, 기준선). 글이 비어 있으면 붙이지 않는다.
+  await page.setInputFiles('#test-machine input[type=file]', join(FIX, 'orange.png'));
+  await page.waitForFunction(() => /^기계의 답: 아주아주/.test(document.getElementById('test-got').textContent), null, { timeout: 60000 });
+  a = await state();
+  check('글을 쓴 채 다른 사진을 고르면: 놓았다는 알림 끝에 쓴 글이 그대로 있다고 덧붙인다. 물음은 이름 없는 말로 돌아간다', a.held === 'false' && a.what === '글부터 씀' && a.status === `보는 것이 바뀌어서 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요. ${KEPT}` && a.ask === '무엇을 비췄나요?' && a.result === '기계의 답은 어땠나요?', j(a));
+  await page.click('#test-hold');
+  a = await state();
+  check('긴 이름은 12자에서 줄여 묻는다(줄임표)', a.held === 'true' && a.ask === '붙잡은 답(아주아주 길게 지은 오…)이 나왔을 때 무엇을 비췄나요?' && a.result === '붙잡은 답(아주아주 길게 지은 오…)이 맞았나요?' && !a.result.includes('화면 이름'), j(a));
+  await page.click('#test-hold');
+  a = await state();
+  check("글이 있을 때 '다시 보기'로 놓으면: 쓴 글이 그대로 있다고 알린다", a.held === 'false' && a.what === '글부터 씀' && a.status === KEPT, j(a));
+  await page.fill('#t-what', '');
+  await page.check('#t-known', { force: true }); // 고르는 순간 알림을 거두고 다시 붙잡는다
+  await page.click('#test-hold');
+  a = await state();
+  check("글이 비어 있을 때 '다시 보기'로 놓으면: 알림이 없다", a.held === 'false' && a.what === '' && a.status === '', j(a));
+  await page.click('#test-hold');
+  // 붙잡은 것을 놓고 새 답이 보일 때까지 기다린다(붙잡은 동안에는 '붙잡은 답: …', 놓고 나면 '기계의 답: …')
+  const loose = (name) => page.waitForFunction((n) => document.getElementById('test-got').textContent.startsWith(`기계의 답: ${n}`), name, { timeout: 60000 });
+  await page.setInputFiles('#test-machine input[type=file]', join(FIX, 'apple.png'));
+  await loose('사과');
+  a = await state();
+  check('글이 비어 있을 때 다른 사진을 고르면: 놓았다는 알림만 있고 글 이야기는 붙이지 않는다', a.held === 'false' && a.status === '보는 것이 바뀌어서 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요.', j(a));
+  await page.fill('#t-what', '   '); // 빈칸뿐인 글은 글이 아니다
+  await setMin(61);
+  await loose('사과');
+  a = await state();
+  check('빈칸만 쓴 채 기준선을 바꾸면: 글 이야기는 붙이지 않는다', a.held === 'false' && a.status === '기준선이 바뀌어서 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요.', j(a));
+  await page.fill('#t-what', '사과 그림');
+  await setMin(62);
+  await loose('사과');
+  a = await state();
+  check('글을 쓴 채 기준선을 바꾸면: 놓았다는 알림 끝에 쓴 글이 그대로 있다고 덧붙인다', a.held === 'false' && a.what === '사과 그림' && a.status === `기준선이 바뀌어서 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요. ${KEPT}`, j(a));
+
+  // ---- '모르겠어요'를 붙잡았을 때의 물음
+  await setMin(90);
+  await loose('사과');
+  await page.fill('#t-what', '');
+  await page.setInputFiles('#test-machine input[type=file]', join(FIX, 'gray-paper.png'));
+  await loose('모르겠어요');
+  await page.click('#test-hold');
+  a = await state();
+  check("'모르겠어요'를 붙잡으면: 물음이 그 말에 맞게 바뀌고 결과는 저절로 정해진다", /^붙잡은 답: 모르겠어요/.test(a.got) && a.ask === "기계가 '모르겠어요'라고 했을 때 무엇을 비췄나요?" && a.result === "붙잡은 답은 '모르겠어요'입니다." && a.why === "기계가 모르겠다고 했습니다. 그래서 결과는 '모르겠다고 했다'입니다." && a.picks === 't-unsure', j(a));
+  await page.click('#test-hold');
+
+  // ---- 4) 끝난 영상, 멈춘 영상을 둔 채 기준선을 바꾼다
+  await page.setInputFiles('#test-machine input[type=file]', join(FIX, 'apple-then-orange.webm'));
+  await page.waitForFunction(() => document.querySelector('#test-machine video').ended && document.querySelector('#test-machine .machine').dataset.verdict === 'answer', null, { timeout: 60000 });
+  await page.fill('#t-what', '끝난 영상');
+  let m0 = await mach();
+  a = await state();
+  await setMin(70);
+  await page.waitForFunction(() => document.querySelector('#test-machine .machine').dataset.verdict !== 'none', null, { timeout: 8000 }).catch(() => {}); // 고치기 전에는 '살펴보고 있습니다'에 머문다. 아래에서 실패로 적는다.
+  let m1 = await mach();
+  let b = await state();
+  check("끝난 영상을 둔 채 기준선을 바꾸면: 기계가 '살펴보고 있습니다'에 머물지 않고 마지막 장면을 새 기준선으로 다시 판정한다", m0.ended && m0.verdict === 'answer' && m1.ended && m1.state === 'video' && m1.verdict === 'answer' && !m1.slip.includes('살펴보고 있습니다') && m1.gauge !== '살펴보고 있습니다' && /^기계의 답: 아주아주/.test(b.got), j(m0, m1, b));
+  check('그때 붙잡고 있던 답은 놓고(옛 기준선의 답이다) 까닭과 남은 글을 알린다', a.held === 'true' && b.held === 'false' && b.status.startsWith('기준선이 바뀌어서') && b.status.endsWith(KEPT) && (await text(page, '#test-machine .gauge-mark-label')) === '기준선 70%', j(a, b));
+  await page.click('#test-machine [data-act="restart"]');
+  await page.waitForFunction(() => { const m = document.querySelector('#test-machine .machine'); return !m.querySelector('video').paused && m.dataset.verdict === 'answer' && m.querySelector('.slip-name')?.textContent === '사과'; }, null, { timeout: 60000 });
+  await page.click('#test-machine [data-act="toggle"]');
+  await page.waitForFunction(() => document.querySelector('#test-machine video').paused);
+  m0 = await mach();
+  await setMin(75);
+  await page.waitForFunction(() => document.querySelector('#test-machine .machine').dataset.verdict !== 'none', null, { timeout: 8000 }).catch(() => {});
+  m1 = await mach();
+  check('멈춘 영상을 둔 채 기준선을 바꿔도: 멈춘 장면을 다시 판정한다(영상은 멈춘 채 그대로다)', m0.paused && !m0.ended && m1.paused && !m1.ended && m1.verdict === 'answer' && !m1.slip.includes('살펴보고 있습니다') && /^기계의 답: 사과 \(/.test((await state()).got), j(m0, m1));
+  await page.click('#test-machine [data-act="toggle"]');
+  await page.waitForFunction(() => document.querySelector('#test-machine video').ended && /^기계의 답: 아주아주/.test(document.getElementById('test-got').textContent), null, { timeout: 60000 }).catch(() => {});
+  m1 = await mach();
+  check('이어 보면 예측이 다시 돌아 끝까지 가고, 마지막 장면의 답(오렌지)을 남긴다', m1.ended && m1.verdict === 'answer' && /^기계의 답: 아주아주/.test((await state()).got), j(m1, await state()));
+  // 멈춘 채 기준선을 여러 번 바꿔도 같은 장면은 다시 예측하지 않는다(쪽지가 곧바로 새 기준선의 답이 된다)
+  const swept = await page.evaluate(async () => {
+    const r = document.getElementById('t-min'); const m = document.querySelector('#test-machine .machine'); const seen = [];
+    const put = (x) => { r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })); };
+    put(60); await new Promise((ok) => setTimeout(ok, 1500));
+    for (let x = 61; x <= 80; x += 1) { put(x); seen.push(m.dataset.verdict); }
+    return seen;
+  });
+  check('멈춘 영상을 둔 채 기준선을 스무 번 이어 바꿔도 기다림 없이 답이 남는다', swept.length === 20 && swept.every((v) => v === 'answer' || v === 'unsure'), swept.join());
+  // 답이 나오기 전에 멈춰도 '살펴보고 있습니다'에 머물지 않는다
+  await page.evaluate(() => { const m = document.querySelector('#test-machine .machine'); m.querySelector('[data-act="restart"]').click(); m.querySelector('video').pause(); });
+  await page.waitForFunction(() => document.querySelector('#test-machine .machine').dataset.verdict !== 'none', null, { timeout: 8000 }).catch(() => {});
+  m1 = await mach();
+  check('답이 나오기 전에 멈추면: 멈춘 장면을 한 번 판정한다', m1.paused && !m1.ended && ['answer', 'unsure'].includes(m1.verdict), j(m1));
+  await page.click('#test-machine [data-act="close"]');
+
+  // ---- 초안 링크: 펴 둔 채 글을 고치면 따라 바뀌고, 모두 지우면 함께 지워진다
+  const awayTitle = () => page.evaluate(async () => { const v = document.getElementById('away-link').value; return v ? (await (await import('./js/spec.js')).decodeSpec(v.split('#s=')[1])).title : ''; });
+  await page.click('#test-away > summary');
+  await page.waitForFunction(() => document.getElementById('away-link').value.includes('#s='));
+  await page.click('.rail-step[data-step="3"]');
+  await page.fill('#f-title', '고친 제목');
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+  await page.waitForTimeout(500);
+  check('초안 링크를 펴 둔 채 3단계에서 제목을 고치고 오면 링크에도 고친 제목이 든다', await awayTitle() === '고친 제목', await awayTitle());
+
+  // ---- 3) 처음부터 다시 → 모두 지우기: 4단계의 글 칸, 글자 수, 붙잡은 답, 고른 것까지 비운다
+  await shoot(page, 'apple.png');
+  await page.fill('#t-what', '지울 글');
+  await page.check('#t-known', { force: true });
+  await page.check('#t-right', { force: true });
+  a = await state();
+  await page.click('#reset');
+  await page.click('#reset-yes');
+  check('모두 지우기를 누르면 1단계로 가고 보관한 것이 없다', await stepNow(page) === 1 && await page.evaluate((k) => localStorage.getItem(k) === null, DRAFT_KEY));
+  const hiddenForm = await state();
+  check('모두 지우면 초안 링크도 비고 접힌다', await page.evaluate(() => document.getElementById('away-link').value === '' && !document.getElementById('test-away').open));
+  await page.click('#model-sample');
+  await page.click('#step-2 [data-go="3"]');
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+  b = await state();
+  check('모두 지운 뒤 새로 조립해 4단계에 오면: 글 칸과 글자 수, 붙잡은 답, 고른 것, 알림이 모두 비어 있다', a.what === '지울 글' && a.count === '4 / 30' && a.held === 'true' && a.picks === 't-known,t-right' && hiddenForm.what === '' && hiddenForm.count === '0 / 30' && hiddenForm.held === 'false' && hiddenForm.picks === '' && b.what === '' && b.count === '0 / 30' && b.held === 'false' && b.armed === 'false' && b.picks === '' && b.status === '' && await trials(page) === 0, j(a, hiddenForm, b));
+  check('가로 넘침 0, 콘솔 오류 0', await overflow(page) <= 0 && errors.length === 0, errors.join(' | '));
+  await ctx.close();
+
+  // ---- 실행기에는 기준선을 바꾸는 길이 없다. 끝난 영상은 마지막 답을 남긴 채 멈춘다.
+  const run = await open(browser, 'run.html');
+  await idle(run.page);
+  await run.page.setInputFiles('.machine input[type=file]', join(FIX, 'apple-then-orange.webm'));
+  await run.page.waitForFunction(() => document.querySelector('.machine video').ended, null, { timeout: 60000 });
+  await run.page.waitForTimeout(1200);
+  check('실행기: 기준선을 바꾸는 칸이 없고, 끝난 영상은 마지막 장면의 답 쪽지를 남긴다(살펴보고 있습니다에 머물지 않는다)', await run.page.evaluate(() => document.querySelectorAll('input[type=range]').length === 0 && document.querySelector('.machine').dataset.verdict === 'answer' && document.querySelector('.slip-name').textContent === '오렌지') && run.errors.length === 0, run.errors.join(' | '));
+  await run.ctx.close();
 });
 await browser.close();
 await srv.close();
