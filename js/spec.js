@@ -6,8 +6,11 @@
 //   mission  찾기 미션: 답들이 찾을 것 목록이 된다. 더하는 항목: goal(목표 한 문장), 답마다 hint(찾는 실마리, 선택)
 //   guide    안내원: 답마다 할 일을 크게 알린다. 더하는 항목: 답마다 do(할 일 한 줄, 선택)
 // 틀에 없는 항목은 읽을 때 길이와 종류만 살피고 버린다(도감 설계서에 goal 이 실려 와도 도감은 그대로다).
+// card(선택)는 만든 사람이 시험해 보고 적은 '이 기계의 설명서'다. 없으면 싣지 않으므로 옛 링크는 한 글자도 달라지지 않는다.
 
-export const LIMITS = { title: 60, by: 30, name: 30, label: 80, text: 300, goal: 80, hint: 60, do: 40, items: 30, encoded: 60000, json: 200000 };
+export const LIMITS = { title: 60, by: 30, name: 30, label: 80, text: 300, goal: 80, hint: 60, do: 40, items: 30, trust: 200, what: 30, tests: 12, encoded: 60000, json: 200000 };
+/** 시험 기록의 결과 셋. 기계가 모르겠다고 한 기록(got -1)의 결과는 언제나 unsure 다. */
+export const RESULTS = ['right', 'wrong', 'unsure'];
 export const KINDS = ['dogam', 'mission', 'guide'];
 /** 틀의 이름과 제목이 비었을 때 쓰는 이름. 화면 어디서나 이대로 쓴다. */
 export const KIND_NAMES = Object.freeze({ dogam: '도감', mission: '찾기 미션', guide: '안내원' });
@@ -39,7 +42,7 @@ const MESSAGES = {
   version: '이 링크는 더 새로운 쓸모 조립소에서 만든 것이라 지금 화면으로는 열 수 없습니다. 화면을 새로 고친 뒤 다시 열어 주세요.',
   kind: '이 링크는 아직 준비되지 않은 틀을 씁니다. 지금은 도감, 찾기 미션, 안내원 틀만 열 수 있습니다.',
   model: '링크에 적힌 모델 주소가 올바르지 않습니다. 만든 사람에게 링크를 다시 받아 주세요.',
-  'too-big': '링크에 든 글이 정해진 길이를 넘었습니다. 제목은 60자, 답 이름은 30자, 설명은 300자, 할 일은 40자, 답은 30개까지 됩니다.',
+  'too-big': '링크에 든 글이 정해진 길이를 넘었습니다. 제목은 60자, 답 이름은 30자, 설명은 300자, 할 일은 40자, 답은 30개, 시험 기록은 12개까지 됩니다.',
   unsupported: '이 브라우저는 압축된 링크를 풀지 못합니다. 크롬이나 엣지, 사파리를 최신판으로 올린 뒤 다시 열어 주세요.',
 };
 
@@ -130,7 +133,34 @@ export function validateSpec(raw) {
     items,
     ...quietOf(raw),
     ...(kind === 'mission' ? { goal } : {}),
+    ...cardOf(raw, items.length),
   };
+}
+
+/**
+ * card(선택): 이 기계의 설명서. { trust: 믿으면 안 되는 때(200자), tests: 시험 기록(최대 12개) }
+ * 기록 하나는 { what: 무엇을 비췄나(30자), got: 기계가 낸 답의 자리 또는 -1(모르겠어요), pct: 확신 0~100, result, odd: 배우지 않은 것이었나 }.
+ * 믿을 수 없는 입력이다. 종류가 다르거나 자리가 답의 수를 벗어나면 열지 않는다. 비어 있으면 싣지 않는다.
+ */
+function cardOf(raw, count) {
+  if (raw.card === undefined || raw.card === null) return {};
+  if (!isObj(raw.card)) throw new SpecError('broken', 'card');
+  const trust = text(raw.card.trust, LIMITS.trust, 'card.trust', true);
+  const list = raw.card.tests ?? [];
+  if (!Array.isArray(list)) throw new SpecError('broken', 'card.tests');
+  if (list.length > LIMITS.tests) throw new SpecError('too-big', 'card.tests');
+  const tests = list.map((t, i) => {
+    const at = `card.tests[${i}]`;
+    if (!isObj(t)) throw new SpecError('broken', at);
+    if (!Number.isInteger(t.got) || t.got < -1 || t.got >= count) throw new SpecError('broken', `${at}.got`);
+    if (typeof t.pct !== 'number' || !Number.isFinite(t.pct)) throw new SpecError('broken', `${at}.pct`);
+    if (!RESULTS.includes(t.result) || (t.got === -1) !== (t.result === 'unsure')) throw new SpecError('broken', `${at}.result`);
+    if (t.odd !== undefined && typeof t.odd !== 'boolean') throw new SpecError('broken', `${at}.odd`);
+    const test = { what: text(t.what, LIMITS.what, `${at}.what`), got: t.got, pct: Math.min(100, Math.max(0, Math.round(t.pct))), result: t.result };
+    if (t.odd) test.odd = true;
+    return test;
+  });
+  return trust || tests.length ? { card: { trust, tests } } : {};
 }
 
 /**

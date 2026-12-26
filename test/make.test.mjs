@@ -35,7 +35,7 @@ test('모델을 넣으면 이름표마다 답 칸이 생기고 색을 8색에서
   assert.equal(d.items[0].name, '답0');
   assert.deepEqual(d.items.map((it) => it.color), [...COLORS, COLORS[0], COLORS[1]]);
   assert.equal(d.quiet, null);
-  assert.equal(maxStep(d), 4);
+  assert.equal(maxStep(d), 5); // 단계가 하나 늘었다(시험하기). 링크는 시험을 마쳐야 나온다(test/trial.test.mjs)
   assert.equal(hasWork(d), true);
 });
 
@@ -181,7 +181,7 @@ test('보관한 것이 망가졌거나 누가 고쳤으면: 못 쓰는 값은 �
   assert.equal(d.by, '');
   assert.equal(d.min, 99);
   assert.equal(Array.from(d.unsure).length, 2000);
-  assert.equal(d.quiet, null);
+  assert.equal(d.quiet, 'nope'); // 조용한 답은 다듬은 이름표면 받는다. 답 칸에 없는 이름표여도 된다(실행기는 모델에 없는 이름표면 짐작으로 돌아간다)
   assert.equal(d.modelKind, null);
   assert.deepEqual(d.items[0], { label: 'a', name: '<img onerror=x>', text: '', color: 'red', hint: '', do: '' }); // 글은 글자 그대로 둔다(화면에는 textContent 와 value 로만 넣는다)
   assert.ok(d.items.length <= LIMITS.items && d.items.every((it) => typeof it.label === 'string'));

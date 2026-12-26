@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>조립 화면 | 쓸모 조립소</title>
-<meta name="description" content="티처블 머신으로 가르친 모델에 틀과 이름, 설명, 색을 붙여 링크와 QR 로 나누는 서비스를 조립합니다. 틀은 도감, 찾기 미션, 안내원 세 가지입니다. 쓰던 내용은 이 기기에만 저장됩니다.">
+<meta name="description" content="티처블 머신으로 가르친 모델에 틀과 이름, 설명, 색을 붙이고, 직접 시험해 본 뒤 링크와 QR 로 나누는 서비스를 조립합니다. 틀은 도감, 찾기 미션, 안내원 세 가지입니다. 쓰던 내용은 이 기기에만 저장됩니다.">
 <meta property="og:title" content="쓸모 조립소 조립 화면">
 <meta property="og:description" content="내가 가르친 모델에 틀과 할 일을 끼워 링크와 QR 로 나누는 서비스를 조립합니다. 예시 모델로 바로 해 볼 수 있습니다.">
 <meta property="og:type" content="website">
@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/frames.css">
 <link rel="stylesheet" href="css/make.css">
+<link rel="stylesheet" href="css/card.css">
 </head>
 <body class="is-make">
 <div class="page">
@@ -39,7 +40,8 @@
         <li><button type="button" class="rail-step" data-step="1"><span class="rail-num">1</span><span class="rail-name">모델 넣기</span><span class="rail-state"></span></button></li>
         <li><button type="button" class="rail-step" data-step="2"><span class="rail-num">2</span><span class="rail-name">틀 고르기</span><span class="rail-state"></span></button></li>
         <li><button type="button" class="rail-step" data-step="3"><span class="rail-num">3</span><span class="rail-name">내용 쓰기</span><span class="rail-state"></span></button></li>
-        <li><button type="button" class="rail-step" data-step="4"><span class="rail-num">4</span><span class="rail-name">링크 받기</span><span class="rail-state"></span></button></li>
+        <li><button type="button" class="rail-step" data-step="4"><span class="rail-num">4</span><span class="rail-name">시험하기</span><span class="rail-state"></span></button></li>
+        <li><button type="button" class="rail-step" data-step="5"><span class="rail-num">5</span><span class="rail-name">링크 받기</span><span class="rail-state"></span></button></li>
       </ol>
     </nav>
 
@@ -63,6 +65,7 @@
               <button id="model-sample" class="btn" type="button">예시 모델로 해 보기</button>
             </div>
           </form>
+          <p id="model-note" class="note-line" role="status" hidden></p>
           <div id="model-found" class="found" hidden>
             <h3 id="model-found-title" class="found-title" tabindex="-1"></h3>
             <p id="model-found-count"></p>
@@ -101,14 +104,98 @@
           <p id="content-status" class="field-error" role="alert" hidden></p>
           <div class="actions">
             <button type="button" class="btn" data-go="2">이전: 틀 고르기</button>
-            <button type="button" class="btn btn-main" data-go="4">다음: 링크 받기</button>
+            <button type="button" class="btn btn-main" data-go="4">다음: 시험하기</button>
           </div>
         </section>
 
         <!-- 4 -->
-        <section id="step-4" class="step" aria-labelledby="step-4-title" hidden>
-          <h2 id="step-4-title" class="step-title" tabindex="-1">4. 링크 받기</h2>
-          <p>조립이 끝났습니다. 아래 링크나 QR 을 열면 누구나 이 서비스를 쓸 수 있습니다.</p>
+        <section id="step-4" class="step step-test" aria-labelledby="step-4-title" hidden>
+          <h2 id="step-4-title" class="step-title" tabindex="-1">4. 시험하기</h2>
+          <p id="step-4-lead">내 모델이 틀리는 때를 직접 찾아봅니다. 세 번 이상 시험하고 적어야 링크를 받을 수 있습니다. 그 가운데 한 번은 모델이 배우지 않은 엉뚱한 것으로 해 봅니다.</p>
+          <p id="test-cleared" class="note-line" role="status" hidden></p>
+          <div id="test-blocked" class="alert" role="alert" hidden></div>
+          <div id="test-machine" class="test-machine"></div>
+          <div class="test-desk">
+            <form id="test-form" class="test-form" novalidate autocomplete="off" data-ready="false">
+              <h3 class="group-title">방금 것 적어 두기</h3>
+              <p id="test-got" class="test-got" role="status"></p>
+              <div class="actions test-hold-row">
+                <button id="test-hold" type="button" class="btn btn-small" aria-describedby="h-test-hold" hidden>이 답 붙잡기</button>
+              </div>
+              <p id="test-live" class="hint" role="status" hidden></p>
+              <p id="h-test-hold" class="hint" hidden></p>
+              <fieldset class="picks">
+                <legend id="test-ask">무엇을 비췄나요?</legend>
+                <div class="chips">
+                  <label class="chip"><input type="radio" name="t-odd" id="t-known" value="known"><span>모델이 배운 것</span></label>
+                  <label class="chip"><input type="radio" name="t-odd" id="t-odd" value="odd"><span>모델이 배우지 않은 것(엉뚱한 것)</span></label>
+                </div>
+              </fieldset>
+              <div class="field" data-field="t-what">
+                <div class="field-head"><label for="t-what" id="t-what-label">비춘 것</label><span class="count" id="c-t-what">0 / 30</span></div>
+                <input id="t-what" type="text" autocomplete="off" maxlength="30" aria-describedby="h-t-what">
+                <p class="hint" id="h-t-what">짧게 적습니다. 안 써도 됩니다. 예: 주황색 공. 사람 이름은 쓰지 마세요.</p>
+              </div>
+              <fieldset class="picks">
+                <legend>기계의 답은 어땠나요?</legend>
+                <div class="chips">
+                  <label class="chip"><input type="radio" name="t-result" id="t-right" value="right"><span>맞았다</span></label>
+                  <label class="chip"><input type="radio" name="t-result" id="t-wrong" value="wrong"><span>틀렸다</span></label>
+                  <label class="chip"><input type="radio" name="t-result" id="t-unsure" value="unsure"><span>모르겠다고 했다</span></label>
+                </div>
+                <p id="test-why" class="hint"></p>
+              </fieldset>
+              <p id="test-status" class="field-error" role="alert" hidden></p>
+              <div class="actions"><button id="test-add" class="btn btn-main" type="submit">기록하기</button></div>
+              <p class="hint" id="test-keep">카메라 화면과 사진, 소리는 이 기기 밖으로 나가지 않고 남기지도 않습니다. 남는 것은 여기 적은 글과 숫자뿐입니다.</p>
+            </form>
+            <div class="test-side">
+              <section class="test-log" aria-labelledby="test-log-title">
+                <h3 id="test-log-title" class="group-title">시험 기록</h3>
+                <p id="test-gate" class="test-gate" role="status"></p>
+                <ol id="test-list" class="test-list"></ol>
+                <div class="actions"><button id="test-undo" type="button" class="btn btn-small" hidden>마지막 기록 지우기</button></div>
+              </section>
+              <div class="field" data-field="t-min">
+                <div class="field-head"><label for="t-min">기준선</label><output class="min-out" id="t-min-out" for="t-min"></output></div>
+                <input id="t-min" type="range" min="50" max="99" step="1" aria-describedby="h-t-min">
+                <p class="hint" id="h-t-min">시험하면서 바로 바꿀 수 있습니다. 높이면 틀린 답이 줄고 '모르겠어요'가 늘어납니다. 내용 쓰기의 기준선과 같은 값입니다.</p>
+              </div>
+            </div>
+          </div>
+          <details id="test-away" class="fold">
+            <summary><span>이 기기에서 시험할 수 없다면</span></summary>
+            <div class="fold-body">
+              <p>카메라가 없으면 사진 고르기로 시험할 수 있습니다. 그것도 안 되면 아래 초안 링크를 카메라나 마이크가 있는 다른 기기에서 열어 이어서 하세요.</p>
+              <p class="public-note">초안 링크는 조립 화면으로만 열립니다. 서비스 링크가 아닙니다. 시험 기록은 따라가지 않으니 그 기기에서 새로 시험합니다.</p>
+              <div class="field">
+                <div class="field-head"><label for="away-link">초안 링크(조립 화면용)</label></div>
+                <textarea id="away-link" class="out-link" rows="3" readonly spellcheck="false"></textarea>
+              </div>
+              <div class="actions"><button id="away-copy" type="button" class="btn">초안 링크 복사</button></div>
+              <p id="away-status" class="out-status" role="status"></p>
+            </div>
+          </details>
+          <div class="actions">
+            <button type="button" class="btn" data-go="3">이전: 내용 쓰기</button>
+            <button type="button" class="btn btn-main" data-go="5">다음: 링크 받기</button>
+          </div>
+        </section>
+
+        <!-- 5 -->
+        <section id="step-5" class="step" aria-labelledby="step-5-title" hidden>
+          <h2 id="step-5-title" class="step-title" tabindex="-1">5. 링크 받기</h2>
+          <div id="out-locked" class="alert locked" hidden>
+            <p class="alert-title">아직 링크를 받을 수 없습니다</p>
+            <p class="alert-body">내 모델이 틀리는 때를 직접 본 뒤에만 링크와 QR 이 나옵니다. 모자란 것은 이렇습니다.</p>
+            <ul id="out-missing" class="missing"></ul>
+            <div class="alert-actions">
+              <button type="button" class="btn btn-main" data-go="4">시험하러 가기</button>
+              <button type="button" class="btn" data-go="3">다시 고치기</button>
+            </div>
+          </div>
+          <div id="out-ready" class="out-ready" hidden>
+          <p>조립과 시험이 끝났습니다. 아래 링크나 QR 을 열면 누구나 이 서비스를 쓸 수 있습니다.</p>
           <div class="field">
             <div class="field-head"><label for="out-link">서비스 링크</label><span id="out-len" class="count"></span></div>
             <textarea id="out-link" class="out-link" rows="4" readonly spellcheck="false" aria-describedby="out-public"></textarea>
@@ -129,6 +216,32 @@
                 <button id="qr-save" type="button" class="btn">QR 그림 내려받기</button>
               </div>
             </div>
+          </div>
+          <section class="manual" aria-labelledby="manual-title">
+            <h3 id="manual-title" class="qr-title">내 모델 설명서</h3>
+            <p>시험 기록으로 이 기계가 잘 아는 것과 틀린 것을 한 장에 담습니다. QR 과 함께 인쇄해 서비스 옆에 붙여 두세요.</p>
+            <p id="manual-sum" class="manual-sum"></p>
+            <div class="field" data-field="trust">
+              <div class="field-head"><label for="f-trust">이 기계를 믿으면 안 되는 때</label><span class="count" id="c-trust">0 / 200</span></div>
+              <textarea id="f-trust" rows="3" maxlength="200" aria-describedby="h-trust"></textarea>
+              <p class="hint" id="h-trust">시험하면서 알게 된 것을 내 말로 적습니다. 예: 주황색 공도 오렌지라고 합니다. 비워 두면 인쇄한 종이에 손으로 쓸 줄이 남습니다.</p>
+            </div>
+            <label class="check" for="f-share"><input id="f-share" type="checkbox" aria-describedby="card-note"><span>서비스 화면에도 설명서 보여 주기</span></label>
+            <p id="card-note" class="hint"></p>
+            <div class="actions"><button id="sheet-print" type="button" class="btn">설명서 인쇄</button></div>
+          </section>
+          <details id="grow" class="fold">
+            <summary><span>더 키우고 싶다면</span></summary>
+            <div class="fold-body">
+              <p>이 서비스에 기능을 더하고 싶다면, 아래 지시문을 코드를 만들어 주는 인공지능 도구에 붙여 넣고 맨 아래에 하고 싶은 것을 적어 보세요. 내 모델과 틀, 쓴 내용, 시험 결과가 들어 있습니다.</p>
+              <div class="field">
+                <div class="field-head"><label for="grow-text">지시문</label><span id="grow-len" class="count"></span></div>
+                <textarea id="grow-text" class="grow-text" rows="12" readonly spellcheck="false"></textarea>
+              </div>
+              <div class="actions"><button id="grow-copy" type="button" class="btn">지시문 복사</button></div>
+              <p id="grow-status" class="out-status" role="status"></p>
+            </div>
+          </details>
           </div>
         </section>
 
@@ -156,6 +269,7 @@
   </div>
 </footer>
 </div>
+<section id="sheet" class="sheet" aria-label="내 모델 설명서(인쇄용)"></section>
 <script type="module" src="js/make.js"></script>
 </body>
 </html>

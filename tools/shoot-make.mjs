@@ -49,7 +49,56 @@ for (const [w, h] of SCREENS) {
     await page.screenshot({ path: join(OUT, `${w}-${name}.png`), fullPage });
   };
 
-  // ---- 조립 화면: 예시 모델로 네 단계(틀 세 가지)
+  /**
+   * 내용 쓰기에서 시험하기를 거쳐 링크 받기까지 간다. 시험 기록 셋(배운 것, 배우지 않은 것 둘)을 사진으로 남긴다.
+   * tag 를 주면 시험 단계와 링크 단계의 화면(m3-*)도 찍는다.
+   */
+  const toOut = async (page, tag = '') => {
+    await page.click('#step-3 [data-go="4"]');
+    await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+    if (tag) {
+      await shot(page, `m3-test-idle-${tag}`);
+      await page.click('#step-4 [data-go="5"]');
+      await shot(page, `m3-link-locked-${tag}`);
+      await page.click('#out-locked [data-go="4"]');
+      await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+    }
+    const files = [['apple.png', false, '빨간 사과 그림'], ['orange-circle.png', true, '주황색 동그라미'], ['gray-paper.png', true, '회색 종이']];
+    const done = await page.locator('#test-gate').getAttribute('data-ok') === 'true'; // 글만 고쳤으면 앞의 기록이 남아 있다
+    for (const [i, [file, odd, what]] of (done ? [] : files).entries()) {
+      await page.setInputFiles('#test-machine input[type=file]', join(FIX, file));
+      await page.waitForFunction(() => document.getElementById('test-form').dataset.ready === 'true', null, { timeout: 60000 });
+      await page.check(odd ? '#t-odd' : '#t-known', { force: true });
+      await page.fill('#t-what', what);
+      if (await page.locator('#t-right').isEnabled()) await page.check('#t-right', { force: true });
+      if (tag && i === 1) await shot(page, `m3-test-answer-${tag}`); // 답을 붙잡은 채 적는 모습
+      await page.click('#test-add');
+      await page.waitForFunction((n) => document.querySelectorAll('#test-list .trial').length === n, i + 1);
+      if (tag && i === 0) await shot(page, `m3-test-one-${tag}`);
+    }
+    if (tag) await shot(page, `m3-test-three-${tag}`);
+    await page.click('#step-4 [data-go="5"]');
+    await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
+    if (tag) {
+      await page.fill('#f-trust', '주황색 동그라미도 오렌지라고 합니다. 과일이 아닌 것을 비추면 믿지 마세요.');
+      await page.waitForFunction(() => document.querySelector('#sheet .sheet-trust p'));
+      await shot(page, `m3-link-open-${tag}`);
+      await page.click('#grow > summary');
+      await shot(page, `m3-grow-${tag}`);
+      await page.locator('#grow').scrollIntoViewIfNeeded();
+      await shot(page, `m3-grow-view-${tag}`, false);
+      await page.click('#grow > summary');
+      // 인쇄 화면: A4 에서 여백을 뺀 넓이로 본다
+      const size = page.viewportSize();
+      await page.emulateMedia({ media: 'print' });
+      await page.setViewportSize({ width: 703, height: 1032 });
+      await page.screenshot({ path: join(OUT, `${w}-m3-print-${tag}.png`), fullPage: true });
+      await page.emulateMedia({ media: 'screen' });
+      await page.setViewportSize(size);
+    }
+  };
+
+  // ---- 조립 화면: 예시 모델로 다섯 단계(틀 세 가지)
   for (const kind of ['dogam', 'mission', 'guide']) {
     const { ctx, page } = await fresh();
     await page.goto(`${srv.url}make.html`);
@@ -69,13 +118,12 @@ for (const [w, h] of SCREENS) {
     await page.click('.rail-step[data-step="3"]');
     await shot(page, `make-3-${kind}`);
     await shot(page, `make-3-${kind}-첫화면`, false);
-    await page.click('#step-3 [data-go="4"]');
-    await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
-    await shot(page, `make-4-${kind}`);
+    await toOut(page, kind);
+    await shot(page, `make-5-${kind}`);
     if (kind === 'dogam') {
       await page.click('#reset');
       await page.locator('#reset-no').scrollIntoViewIfNeeded();
-      await shot(page, 'make-4-처음부터다시묻기', false);
+      await shot(page, 'make-5-처음부터다시묻기', false);
     }
     await ctx.close();
   }
@@ -95,14 +143,12 @@ for (const [w, h] of SCREENS) {
     await shot(page, 'make-3-넘친칸-그칸', false);
     await page.fill('#f-item-0-name', '서양민들레');
     await page.fill('#f-item-0-do', '뽑지 말고 사진만 찍기');
-    await page.click('#step-3 [data-go="4"]');
-    await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
-    await shot(page, 'make-4-긴내용-촘촘한QR');
-    await page.click('#step-4 [data-go="3"]');
+    await toOut(page);
+    await shot(page, 'make-5-긴내용-촘촘한QR');
+    await page.click('#out-ready [data-go="3"]');
     for (let i = 0; i < 12; i++) await page.fill(`#f-item-${i}-text`, Array.from({ length: 290 }, (_, k) => String.fromCharCode(0xAC00 + ((i * 977 + k * 131) % 11172))).join(''));
-    await page.click('#step-3 [data-go="4"]');
-    await page.waitForFunction(() => document.getElementById('out-link').value.includes('#s='));
-    await shot(page, 'make-4-QR불가');
+    await toOut(page);
+    await shot(page, 'make-5-QR불가');
     await ctx.close();
   }
   // ---- 실행기: 찾기 미션과 안내원(예시 모델, 가짜 카메라)
