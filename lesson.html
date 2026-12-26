@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://teachablemachine.withgoogle.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>수업 안내 | 쓸모 조립소</title>
+<meta name="description" content="쓸모 조립소로 하는 2차시 수업 안내입니다. 내 모델에 쓸모를 붙이고, 친구의 서비스를 써 보며 모델이 틀리는 때를 찾습니다. 차시 흐름과 발문, 준비할 것, 자주 막히는 곳을 담았고 A4 두 쪽으로 인쇄됩니다.">
+<meta property="og:title" content="쓸모 조립소 수업 안내">
+<meta property="og:description" content="내 AI 가 틀리면 누가 곤란할까? 내 모델에 쓸모를 붙이고 틀리는 때를 찾아보는 2차시 수업의 흐름과 발문, 준비할 것을 담았습니다.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://model-assembly-shop.vercel.app/lesson.html">
+<meta property="og:image" content="https://model-assembly-shop.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="쓸모 조립소의 예시 기계 화면. 창에 비친 사과와 확신 눈금, 사과라고 적힌 답 쪽지가 보입니다.">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#16264A">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUITE-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/make.css">
+<link rel="stylesheet" href="css/lesson.css">
+</head>
+<body class="is-lesson">
+<div class="page">
+  <header class="top">
+    <p class="brand"><a href="index.html">쓸모 조립소</a></p>
+    <p class="lead">선생님이 이 도구로 두 차시 수업을 바로 할 수 있게 적었습니다. 인쇄하면 A4 두 쪽입니다.</p>
+  </header>
+
+  <main class="lesson">
+    <section class="lesson-head" aria-labelledby="lesson-title">
+      <h1 id="lesson-title">수업 안내</h1>
+      <p class="lesson-ask"><span class="lesson-ask-key">두 차시를 묶는 물음</span><span class="lesson-ask-line">내 AI 가 틀리면 누가 곤란할까?</span></p>
+      <p class="lesson-sub">1차시에는 티처블 머신으로 가르친 모델에 쓸모를 붙여 서비스로 만들고, 2차시에는 친구의 서비스를 써 보며 모델이 틀리는 때를 찾아 고칩니다. 초등 5~6학년, 한 차시 40분을 기준으로 적었습니다.</p>
+      <div class="actions lesson-actions">
+        <button id="lesson-print" class="btn btn-main" type="button" hidden>수업 안내 인쇄하기</button>
+        <a class="btn" href="run.html">예시 기계 써 보기</a>
+        <a class="btn" href="make.html">조립 화면 열기</a>
+        <a class="btn" href="taste.html">맛보기 열기</a>
+      </div>
+      <p class="print-only lesson-where">쓸모 조립소 https://model-assembly-shop.vercel.app/ · 맛보기 taste.html · 조립 화면 make.html · 예시 기계 run.html</p>
+    </section>
+
+    <section class="part part-ref" aria-labelledby="ask-title">
+      <h2 id="ask-title">핵심 물음</h2>
+      <p class="part-lead">두 차시에서 던지는 물음 넷입니다. 답이 하나로 정해지지 않습니다. 학생의 답을 고쳐 주기보다 왜 그렇게 생각하는지 되물어 주세요.</p>
+      <ul class="asks">
+        <li><strong>내 AI 가 틀리면 누가 곤란할까?</strong><span>2차시의 중심입니다. 쓰는 사람이 누구인지, 틀렸을 때 무슨 일이 생기는지 떠올리게 합니다.</span></li>
+        <li><strong>틀린 답을 자신 있게 내는 기계와 "모르겠어요"라고 하는 기계, 어느 쪽이 나을까?</strong><span>기준선을 바꿔 볼 때 묻습니다. 기준선을 높이면 틀린 답이 줄고 '모르겠어요'가 늘어납니다.</span></li>
+        <li><strong>이 기계는 누가 고른 것을 배웠을까? 배우지 않은 것 앞에서는 어떻게 할까?</strong><span>맛보기와 시험하기에서 묻습니다. 모델은 배운 답 가운데 하나로만 답합니다.</span></li>
+        <li><strong>이 기계를 믿어도 되는 때를 쓰는 사람은 어떻게 알 수 있을까?</strong><span>설명서를 쓰고 읽을 때 묻습니다.</span></li>
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="ready-title">
+      <h2 id="ready-title">준비</h2>
+      <dl class="facts">
+        <div>
+          <dt>모델</dt>
+          <dd>이 두 차시 앞에 티처블 머신으로 모델을 다 가르쳐 둡니다. '모델 내보내기'를 누르고 이어서 '모델 업로드'를 누르면 공유 링크가 나옵니다. 이미지 모델, 자세 모델, 소리 모델이 됩니다. 모델이 아직 없으면 조립 화면의 '예시 모델로 해 보기'(사과와 오렌지)로 수업할 수 있습니다.</dd>
+        </div>
+        <div>
+          <dt>무엇으로 가르칠까</dt>
+          <dd>학생 얼굴 대신 물건, 그림, 손 모양으로 모델을 만들게 합니다. 사람 얼굴을 구분하는 모델은 이 도구에 넣지 않게 합니다.</dd>
+        </div>
+        <div>
+          <dt>기기</dt>
+          <dd>카메라가 있는 기기를 씁니다(소리 모델은 마이크). 처음 켤 때 기기마다 브라우저가 카메라나 마이크를 써도 되는지 묻습니다. '허용'을 눌러야 합니다. 카메라가 없는 기기는 사진을 골라 넣으면 됩니다.</dd>
+        </div>
+        <div>
+          <dt>개인정보</dt>
+          <dd>카메라 화면과 사진, 영상, 마이크 소리는 기기 밖으로 나가지 않고 저장하지도 않습니다. 만든 사람 칸에는 별명이나 모둠 이름을 씁니다. 링크를 가진 사람은 누구나 볼 수 있으니 실명과 학교 이름을 넣지 않게 합니다.</dd>
+        </div>
+        <div>
+          <dt>수업 전에 한 번</dt>
+          <dd>교실 기기로 맛보기와 예시 기계, 그리고 학생 모델의 링크 하나를 열어 봅니다. 설명서를 종이로 나누려면 프린터에 이어진 기기가 한 대 있으면 됩니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="part" aria-labelledby="one-title">
+      <h2 id="one-title">1차시 내 모델에 쓸모 붙이기</h2>
+      <div class="clock">
+        <p id="one-clock" class="clock-note">칸의 너비가 걸리는 시간(분)입니다. 진하게 표시한 칸이 이 차시의 중심 활동입니다.</p>
+        <ol class="clock-track" aria-labelledby="one-clock">
+          <li class="seg" data-min="5"><span class="seg-name">맛보기</span><span class="seg-at">0</span></li>
+          <li class="seg" data-min="7"><span class="seg-name">모델·틀</span><span class="seg-at">5</span></li>
+          <li class="seg" data-min="10"><span class="seg-name">내용 쓰기</span><span class="seg-at">12</span></li>
+          <li class="seg" data-min="12" data-core><span class="seg-name">시험하기</span><span class="seg-at">22</span></li>
+          <li class="seg" data-min="6"><span class="seg-name">링크</span><span class="seg-at">34</span><span class="seg-end">40</span></li>
+        </ol>
+      </div>
+      <table class="flow">
+        <caption>1차시의 흐름: 시간, 하는 일, 교사가 할 말, 학생이 하는 일</caption>
+        <thead>
+          <tr><th scope="col">시간</th><th scope="col">하는 일</th><th scope="col">교사가 할 말</th><th scope="col">학생이 하는 일</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="flow-time">0~5분</td>
+            <th scope="row">맛보기로 열기</th>
+            <td class="flow-say" data-label="교사가 할 말">"이 기계는 누가 가르쳤을까요? 우리 반 실내화는 왜 못 알아볼까요?"</td>
+            <td data-label="학생이 하는 일">맛보기에 교실 물건을 비춰 봅니다. 알아보는 것, 못 알아보는 것, 엉뚱한 이름으로 부르는 것을 하나씩 찾습니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">5~12분</td>
+            <th scope="row">모델 넣기와 틀 고르기</th>
+            <td class="flow-say" data-label="교사가 할 말">"모델이 답을 냈을 때 화면이 무엇을 해 주면 쓸모가 있을까요?"</td>
+            <td data-label="학생이 하는 일">조립 화면에 공유 링크를 붙여 넣고 '모델 확인하기'를 누릅니다. 도감, 찾기 미션, 안내원 가운데 틀 하나를 고릅니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">12~22분</td>
+            <th scope="row">내용 쓰기</th>
+            <td class="flow-say" data-label="교사가 할 말">"처음 보는 사람이 화면만 읽고도 쓸 수 있으려면 무엇을 적어야 할까요?"</td>
+            <td data-label="학생이 하는 일">제목과 별명, 답마다 화면 이름과 설명, 색을 정합니다. 쓰는 대로 옆의 조립 중인 기계가 바뀝니다.</td>
+          </tr>
+          <tr data-core>
+            <td class="flow-time">22~34분</td>
+            <th scope="row">시험하기: 일부러 틀리게 해 보기 <span class="core-tag">중심 활동</span></th>
+            <td class="flow-say" data-label="교사가 할 말">"모델이 배우지 않은 것을 비추면 뭐라고 답할까요? 일부러 틀리게 해 봅시다."</td>
+            <td data-label="학생이 하는 일">세 번 이상 비춰 보고 결과를 적습니다. 그 가운데 한 번은 모델이 배우지 않은 것을 비춥니다. 기준선을 올리고 내리며 답이 어떻게 달라지는지 봅니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">34~40분</td>
+            <th scope="row">링크 받기와 설명서</th>
+            <td class="flow-say" data-label="교사가 할 말">"내 기계를 믿으면 안 되는 때는 언제인가요? 한 문장으로 적어 봅시다."</td>
+            <td data-label="학생이 하는 일">'이 기계를 믿으면 안 되는 때'를 적고 링크와 QR 을 받습니다. 설명서를 인쇄하거나 QR 그림을 내려받습니다.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="part-note">시험 기록이 3개 이상이고 그 가운데 하나가 배우지 않은 것이어야 링크 받기가 열립니다. 순서는 도구가 지키게 하니, 선생님은 무엇을 비춰 볼지 고르는 일을 도와주세요.</p>
+    </section>
+
+    <section class="part part-ref" aria-labelledby="two-title">
+      <h2 id="two-title">2차시 친구 서비스 써 보기</h2>
+      <div class="clock">
+        <p id="two-clock" class="clock-note">칸의 너비가 걸리는 시간(분)입니다. 진하게 표시한 칸이 이 차시의 중심 활동입니다.</p>
+        <ol class="clock-track" aria-labelledby="two-clock">
+          <li class="seg" data-min="5"><span class="seg-name">열기</span><span class="seg-at">0</span></li>
+          <li class="seg" data-min="12"><span class="seg-name">써 보기</span><span class="seg-at">5</span></li>
+          <li class="seg" data-min="8" data-core><span class="seg-name">핵심 물음</span><span class="seg-at">17</span></li>
+          <li class="seg" data-min="10"><span class="seg-name">고치기</span><span class="seg-at">25</span></li>
+          <li class="seg" data-min="5"><span class="seg-name">정리</span><span class="seg-at">35</span><span class="seg-end">40</span></li>
+        </ol>
+      </div>
+      <table class="flow">
+        <caption>2차시의 흐름: 시간, 하는 일, 교사가 할 말, 학생이 하는 일</caption>
+        <thead>
+          <tr><th scope="col">시간</th><th scope="col">하는 일</th><th scope="col">교사가 할 말</th><th scope="col">학생이 하는 일</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="flow-time">0~5분</td>
+            <th scope="row">QR 로 친구 서비스 열기</th>
+            <td class="flow-say" data-label="교사가 할 말">"친구가 만든 기계를 처음 쓰는 사람이 되어 봅시다. 설명을 듣지 않고도 쓸 수 있나요?"</td>
+            <td data-label="학생이 하는 일">설명서의 QR 을 찍거나 링크를 열어 친구의 서비스를 켭니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">5~17분</td>
+            <th scope="row">써 보고 설명서 확인하기</th>
+            <td class="flow-say" data-label="교사가 할 말">"설명서에 적힌 '믿으면 안 되는 때'가 정말 그런가요? 적혀 있지 않은 것도 찾았나요?"</td>
+            <td data-label="학생이 하는 일">인쇄한 설명서나 기계 아래의 '이 기계의 설명서'에서 '믿으면 안 되는 때'를 읽고, 실제로 그런지 비춰 봅니다. 찾은 것을 만든 친구에게 알려 줍니다.</td>
+          </tr>
+          <tr data-core>
+            <td class="flow-time">17~25분</td>
+            <th scope="row">핵심 물음 나누기 <span class="core-tag">중심 활동</span></th>
+            <td class="flow-say" data-label="교사가 할 말">"내 AI 가 틀리면 누가 곤란할까요? 틀린 답과 '모르겠어요' 가운데 어느 쪽이 덜 곤란할까요?"</td>
+            <td data-label="학생이 하는 일">내 서비스를 누가 쓸지, 틀리면 어떤 일이 생길지 모둠에서 이야기합니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">25~35분</td>
+            <th scope="row">고쳐 만들기</th>
+            <td class="flow-say" data-label="교사가 할 말">"덜 곤란하게 하려면 무엇을 고치면 될까요?"</td>
+            <td data-label="학생이 하는 일">기준선을 조정하거나 모름 문구와 설명을 고칩니다. 친구 서비스 아래의 '이 서비스 고쳐서 내 것 만들기'로 가져와 고쳐도 됩니다. 고친 뒤에는 다시 시험하고 새 링크를 받습니다.</td>
+          </tr>
+          <tr>
+            <td class="flow-time">35~40분</td>
+            <th scope="row">돌아보기</th>
+            <td class="flow-say" data-label="교사가 할 말">"처음 만든 것과 무엇이 달라졌나요? 내 기계는 어디까지 믿어도 될까요?"</td>
+            <td data-label="학생이 하는 일">고친 점과 까닭을 한 문장으로 말하거나 적습니다.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="part-note">가져온 서비스의 시험 기록은 따라오지 않습니다. 시험은 가져온 사람이 새로 합니다. 모델을 더 가르치는 일은 티처블 머신에서 합니다.</p>
+    </section>
+
+    <section class="part part-ref" aria-labelledby="kinds-title">
+      <h2 id="kinds-title">틀 세 가지와 맞는 수업 장면</h2>
+      <p class="part-lead">틀은 모델이 답을 냈을 때 화면이 할 일을 정합니다. 나중에 틀을 바꿔도 쓴 내용은 남습니다.</p>
+      <ul class="frames">
+        <li>
+          <span class="kpic kpic-dogam" data-color="red" aria-hidden="true"><span class="kpic-eye"><span class="kpic-window"></span><span class="kpic-gauge"><span class="kpic-fill"></span></span></span><span class="kpic-out"><span class="kpic-slip"><span class="kpic-band"></span><span class="kpic-line"></span><span class="kpic-line is-short"></span></span><span class="kpic-cells"><span class="kpic-cell is-on"></span><span class="kpic-cell"></span><span class="kpic-cell"></span></span></span></span>
+          <div class="frame-words">
+            <h3>도감</h3>
+            <p>답 쪽지에 이름과 설명이 나오고, 찾은 답이 도감 칸에 남습니다. 관찰하고 가르는 수업에 맞습니다. 화단의 식물, 암석 표본, 재활용품 가르기 같은 장면입니다.</p>
+          </div>
+        </li>
+        <li>
+          <span class="kpic kpic-mission" data-color="red" aria-hidden="true"><span class="kpic-eye"><span class="kpic-window"></span><span class="kpic-gauge"><span class="kpic-fill"></span></span></span><span class="kpic-out"><span class="kpic-row is-on"><span class="kpic-line"></span><span class="kpic-dot"></span></span><span class="kpic-row"><span class="kpic-line is-short"></span><span class="kpic-dot"></span></span><span class="kpic-row"><span class="kpic-line"></span><span class="kpic-dot"></span></span></span></span>
+          <div class="frame-words">
+            <h3>찾기 미션</h3>
+            <p>답들이 찾을 것 목록이 되고, 찾을 때마다 도장이 찍힙니다. 다 찾으면 걸린 시간이 나옵니다. 교실이나 운동장을 돌아다니며 찾는 활동, 모둠 놀이에 맞습니다.</p>
+          </div>
+        </li>
+        <li>
+          <span class="kpic kpic-guide" data-color="red" aria-hidden="true"><span class="kpic-eye"><span class="kpic-window"></span><span class="kpic-gauge"><span class="kpic-fill"></span></span></span><span class="kpic-out"><span class="kpic-board"><span class="kpic-band"></span><span class="kpic-big"></span><span class="kpic-big is-short"></span><span class="kpic-line"></span></span></span></span>
+          <div class="frame-words">
+            <h3>안내원</h3>
+            <p>답이 나오면 그 답의 할 일 한 줄이 크게 나옵니다. '이럴 때는 이렇게'를 알려 주는 장면에 맞습니다. 분리배출 방법, 실험 도구 정리, 자세 모델로 하는 준비 운동 안내 같은 장면입니다.</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="part part-ref" aria-labelledby="stuck-title">
+      <h2 id="stuck-title">자주 막히는 곳과 푸는 법</h2>
+      <dl class="facts">
+        <div>
+          <dt>카메라가 안 켜집니다</dt>
+          <dd>주소창의 자물쇠나 카메라 그림을 눌러 카메라를 허용합니다. 카메라를 쓰는 다른 앱이나 탭이 있으면 닫습니다. 그래도 안 되면 '사진·영상 고르기'로 사진을 넣어 이어 갑니다. 소리 모델은 마이크가 있어야 합니다.</dd>
+        </div>
+        <div>
+          <dt>모델 주소가 틀렸다고 나옵니다</dt>
+          <dd>주소가 https://teachablemachine.withgoogle.com/models/ 로 시작하는지 봅니다. 티처블 머신에서 '모델 업로드'까지 눌러야 이 주소가 생깁니다. 주소의 끝이 잘리지 않았는지도 봅니다.</dd>
+        </div>
+        <div>
+          <dt>QR 이 안 읽힙니다</dt>
+          <dd>링크가 길수록 QR 의 칸이 촘촘해집니다. 화면을 크게 띄우거나, '다시 고치기'로 답의 설명을 줄입니다. '서비스 화면에도 설명서 보여 주기'를 꺼도 링크가 짧아집니다. 링크가 2,000자를 넘으면 QR 이 나오지 않으니 '링크 복사'로 나눕니다.</dd>
+        </div>
+        <div>
+          <dt>학교망에서 모델을 못 받습니다</dt>
+          <dd>학생 모델의 파일은 구글 서버 두 곳(teachablemachine.withgoogle.com, storage.googleapis.com)에서 받아 옵니다. 학교망이 이 주소를 막으면 학생 모델은 열리지 않습니다. 예시 모델과 맛보기는 이 도구에 들어 있어서 그대로 됩니다.</dd>
+        </div>
+        <div>
+          <dt>링크 받기가 잠겨 있습니다</dt>
+          <dd>시험 기록이 3개보다 적거나, 배우지 않은 것을 비춘 기록이 없을 때입니다. 무엇이 모자란지 화면에 적혀 있습니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="part part-ref" aria-labelledby="not-title">
+      <h2 id="not-title">이 도구가 하지 않는 것</h2>
+      <dl class="facts facts-4">
+        <div>
+          <dt>모델을 가르치지 않습니다</dt>
+          <dd>모델 학습은 티처블 머신에서 합니다. 이 도구는 다 가르친 모델에 화면과 할 일을 붙입니다.</dd>
+        </div>
+        <div>
+          <dt>서버에 저장하지 않습니다</dt>
+          <dd>쓰던 내용은 그 기기의 브라우저에만 남고, 서비스의 내용은 링크 안에 들어 있습니다. 그래서 다른 기기에서는 쓰던 내용이 보이지 않습니다.</dd>
+        </div>
+        <div>
+          <dt>학생 계정이 없습니다</dt>
+          <dd>로그인도 이름 입력도 없습니다. 학생이 만든 것이 선생님 화면에 모이지 않으니, 결과물은 링크와 QR, 인쇄한 설명서로 걷습니다.</dd>
+        </div>
+        <div>
+          <dt>맞고 틀림을 대신 가려 주지 않습니다</dt>
+          <dd>기계의 답이 맞았는지는 학생이 직접 보고 적습니다. 이 수업에서 학생이 할 일이 바로 그것입니다.</dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <footer class="foot">
+  <img src="icons/profile-caricature.jpg" alt="" width="56" height="56" loading="lazy">
+  <div>
+    <p><strong>닷커넥터(김진관)</strong> 질문 중심 수업과 학습과학을 연구하는 초등 교사가 만들었습니다.</p>
+    <p class="foot-links"><a href="https://tigerjk9.github.io/" rel="noopener">블로그</a><a href="https://tigerjk9.github.io/about/" rel="noopener">소개</a></p>
+  </div>
+</footer>
+</div>
+<script type="module" src="js/lesson.js"></script>
+</body>
+</html>
