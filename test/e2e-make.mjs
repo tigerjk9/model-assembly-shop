@@ -1836,7 +1836,32 @@ await group('M3 검수에서 남은 것: 물음에 붙잡은 답의 이름, 놓�
   await page.waitForFunction(() => document.querySelector('#test-machine video').ended && /^기계의 답: 아주아주/.test(document.getElementById('test-got').textContent), null, { timeout: 60000 }).catch(() => {});
   m1 = await mach();
   check('이어 보면 예측이 다시 돌아 끝까지 가고, 마지막 장면의 답(오렌지)을 남긴다', m1.ended && m1.verdict === 'answer' && /^기계의 답: 아주아주/.test((await state()).got), j(m1, await state()));
+  // 멈춘 채 기준선을 여러 번 바꿔도 같은 장면은 다시 예측하지 않는다(쪽지가 곧바로 새 기준선의 답이 된다)
+  const swept = await page.evaluate(async () => {
+    const r = document.getElementById('t-min'); const m = document.querySelector('#test-machine .machine'); const seen = [];
+    const put = (x) => { r.value = String(x); r.dispatchEvent(new Event('input', { bubbles: true })); };
+    put(60); await new Promise((ok) => setTimeout(ok, 1500));
+    for (let x = 61; x <= 80; x += 1) { put(x); seen.push(m.dataset.verdict); }
+    return seen;
+  });
+  check('멈춘 영상을 둔 채 기준선을 스무 번 이어 바꿔도 기다림 없이 답이 남는다', swept.length === 20 && swept.every((v) => v === 'answer' || v === 'unsure'), swept.join());
+  // 답이 나오기 전에 멈춰도 '살펴보고 있습니다'에 머물지 않는다
+  await page.evaluate(() => { const m = document.querySelector('#test-machine .machine'); m.querySelector('[data-act="restart"]').click(); m.querySelector('video').pause(); });
+  await page.waitForFunction(() => document.querySelector('#test-machine .machine').dataset.verdict !== 'none', null, { timeout: 8000 }).catch(() => {});
+  m1 = await mach();
+  check('답이 나오기 전에 멈추면: 멈춘 장면을 한 번 판정한다', m1.paused && !m1.ended && ['answer', 'unsure'].includes(m1.verdict), j(m1));
   await page.click('#test-machine [data-act="close"]');
+
+  // ---- 초안 링크: 펴 둔 채 글을 고치면 따라 바뀌고, 모두 지우면 함께 지워진다
+  const awayTitle = () => page.evaluate(async () => { const v = document.getElementById('away-link').value; return v ? (await (await import('./js/spec.js')).decodeSpec(v.split('#s=')[1])).title : ''; });
+  await page.click('#test-away > summary');
+  await page.waitForFunction(() => document.getElementById('away-link').value.includes('#s='));
+  await page.click('.rail-step[data-step="3"]');
+  await page.fill('#f-title', '고친 제목');
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+  await page.waitForTimeout(500);
+  check('초안 링크를 펴 둔 채 3단계에서 제목을 고치고 오면 링크에도 고친 제목이 든다', await awayTitle() === '고친 제목', await awayTitle());
 
   // ---- 3) 처음부터 다시 → 모두 지우기: 4단계의 글 칸, 글자 수, 붙잡은 답, 고른 것까지 비운다
   await shoot(page, 'apple.png');
@@ -1848,6 +1873,7 @@ await group('M3 검수에서 남은 것: 물음에 붙잡은 답의 이름, 놓�
   await page.click('#reset-yes');
   check('모두 지우기를 누르면 1단계로 가고 보관한 것이 없다', await stepNow(page) === 1 && await page.evaluate((k) => localStorage.getItem(k) === null, DRAFT_KEY));
   const hiddenForm = await state();
+  check('모두 지우면 초안 링크도 비고 접힌다', await page.evaluate(() => document.getElementById('away-link').value === '' && !document.getElementById('test-away').open));
   await page.click('#model-sample');
   await page.click('#step-2 [data-go="3"]');
   await page.click('#step-3 [data-go="4"]');

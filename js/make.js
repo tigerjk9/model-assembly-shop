@@ -41,6 +41,7 @@ let saveTimer = 0;
 function persistNow() {
   clearTimeout(saveTimer);
   try { localStorage.setItem(DRAFT_KEY, saveDraft(draft)); storageOk = true; } catch { storageOk = false; }
+  if ($('test-away').open) renderAway();
   $('keep-note').textContent = storageOk
     ? '쓰던 내용은 이 기기에만 저장됩니다. 어디에도 보내지 않습니다.'
     : '이 브라우저는 저장을 막아 두어서, 화면을 닫으면 쓰던 내용이 사라집니다. 어디에도 보내지 않습니다.';
@@ -520,9 +521,20 @@ function outChanged() {
 }
 
 // 초안 링크(다른 기기에서 이어 하기): 조립 화면으로만 열린다. 시험 기록은 싣지 않는다.
+// 펴 둔 동안에는 쓴 것이 바뀔 때마다 새로 만든다(persistNow 가 부른다). 늦게 끝난 옛 것은 버린다.
+let awaySeq = 0;
 async function renderAway() {
+  const seq = ++awaySeq;
+  const link = await draftLink(draft, location.href).catch(() => '');
+  if (seq !== awaySeq || $('away-link').value === link) return;
+  $('away-link').value = link;
   $('away-status').textContent = '';
-  $('away-link').value = await draftLink(draft, location.href);
+}
+function clearAway() {
+  awaySeq += 1;
+  $('test-away').open = false;
+  $('away-link').value = '';
+  $('away-status').textContent = '';
 }
 
 async function copyLink() {
@@ -565,6 +577,7 @@ function askReset() {
     tester.reset(); // 4단계의 글 칸과 글자 수, 붙잡은 답, 고른 것도 비운다(지운 내용을 두고 쓴 글이 남지 않게)
     $('sheet').replaceChildren();
     $('model-link').value = '';
+    clearAway(); // 지운 내용이 든 초안 링크도 거둔다
     sayModel('');
     renderAll();
     showStep();

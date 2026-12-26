@@ -86,7 +86,7 @@
 
 /* ---- 핵심 물음 */
 .asks { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.asks li { display: grid; gap: 4px; padding-block: 14px; border-top: var(--line) solid var(--ink); }
+.asks li { display: grid; align-content: start; gap: 4px; padding-block: 14px; border-top: var(--line) solid var(--ink); }
 .asks strong { font-weight: 800; font-size: clamp(1.1rem, 1rem + 0.6vw, 1.5rem); line-height: 1.35; letter-spacing: -0.01em; }
 .asks span { max-width: 46em; }
 

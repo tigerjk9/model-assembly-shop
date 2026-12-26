@@ -414,6 +414,20 @@ await group('마지막 점검: 조립 화면 다섯 단계와 실행기(틀 세 
   await calm.ctx.close();
 });
 
+await group('수업 안내의 말이 앱과 같다: 단추와 칸의 이름, 설명서 인쇄가 되는 곳', async () => {
+  const guide = await read('lesson.html');
+  const named = guide.replace(/<head>[\s\S]*?<\/head>/, '').match(/'[^'<>]{2,30}'/g).map((s) => s.slice(1, -1));
+  // 이 앱의 이름이 아닌 것: 티처블 머신의 단추와 브라우저의 허용, 기계의 말과 학생이 쓰는 칸은 아래에서 따로 본다
+  const elsewhere = ['모델 내보내기', '모델 업로드', '허용', '이럴 때는 이렇게']; // 마지막 것은 단추 이름이 아니라 틀을 풀어 쓴 말이다
+  const app = (await Promise.all(['make.html', 'run.html', 'taste.html', 'js/make.js', 'js/make-test.js', 'js/make-preview.js', 'js/machine.js', 'js/run.js', 'js/spec.js', 'js/card.js'].map((f) => read(f).catch(() => '')))).join('\n');
+  const mine = [...new Set(named)].filter((n) => !elsewhere.includes(n));
+  const lost = mine.filter((n) => !app.includes(n));
+  check(`안내에 적은 이름 ${mine.length}개가 모두 앱에 있다`, mine.length >= 12 && lost.length === 0, lost.join(' / '));
+  const printers = [];
+  for (const f of ['run.html', 'taste.html', 'make.html']) if ((await read(f)).includes('id="sheet-print"')) printers.push(f);
+  check('설명서 인쇄 단추는 조립 화면에만 있고, 안내도 그렇게 적는다', printers.join() === 'make.html' && guide.includes('설명서는 만든 기기의 조립 화면에서만 인쇄됩니다.'), printers.join());
+});
+
 await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 4000))]);
 await srv.close();
 const failed = results.filter((r) => !r.ok);
