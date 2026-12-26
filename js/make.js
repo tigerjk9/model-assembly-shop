@@ -562,6 +562,7 @@ function askReset() {
     actions.replaceChildren(resetBtn);
     closeIncoming(); // 묻던 것이 있었으면 그것도 거둔다(지운 내용을 두고 묻는 상자가 남지 않게)
     sayCleared('');
+    tester.reset(); // 4단계의 글 칸과 글자 수, 붙잡은 답, 고른 것도 비운다(지운 내용을 두고 쓴 글이 남지 않게)
     $('sheet').replaceChildren();
     $('model-link').value = '';
     sayModel('');

@@ -632,7 +632,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     onEvent('read', { kind: 'none', index: -1, top: -1, conf: 0 });
   }
 
-  /** 기준선을 그 자리에서 바꾼다(조립 화면의 시험하기). 창에 사진이 있으면 그 사진을 새 기준선으로 다시 판정한다. */
+  /** 기준선을 그 자리에서 바꾼다(조립 화면의 시험하기). 창에 사진이나 멈춘 영상이 있으면 그 화면을 새 기준선으로 다시 판정한다. */
   function setMin(next) {
     const m = Math.min(0.99, Math.max(0.5, Number(next) || spec.min));
     if (m === spec.min) return;
@@ -647,6 +647,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     const out = mode === 'photo' ? lastOut : null;
     resetReadout();
     if (out) show(out, true);
+    else judgeStill(); // 멈췄거나 끝난 영상은 예측 고리가 돌지 않는다. 지금 보이는 정지 화면을 새 기준선으로 다시 판정한다.
   }
 
   // ---- 모델
@@ -1045,15 +1046,22 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     if (!video.paused) startLoop(); // 재생 중에 누르면 play 이벤트가 다시 오지 않는다
   }
 
-  // 끝까지 봤는데 아직 판정이 없으면(아주 짧은 영상) 마지막 장면을 사진처럼 한 번 판정해 남긴다.
-  async function lastSceneVerdict() {
-    if (verdictKey !== 'none' || !model) return;
+  // 멈췄거나 끝난 영상의 지금 장면을 사진처럼 한 번 판정한다. 예측 고리가 돌지 않는 동안 화면이 '살펴보고 있습니다'에 머물지 않게 한다.
+  // 그사이 영상이 다시 돌거나 다른 것을 넣었으면, 또는 더 새로운 판정을 시작했으면 늦게 끝난 이 판정은 버린다.
+  let stillRead = 0;
+  async function judgeStill() {
+    if (!model || mode !== 'video' || !(video.paused || video.ended) || video.readyState < 2) return;
     const mine = token;
+    const read = ++stillRead;
     try {
       const out = await model.predict(video, false);
-      if (mine !== token || mode !== 'video') return;
+      if (mine !== token || read !== stillRead || mode !== 'video' || !(video.paused || video.ended)) return;
       show(out, true);
-    } catch { /* 마지막 장면을 못 읽으면 '살펴보고 있습니다' 대신 대기 쪽지로 둔다 */ }
+    } catch { /* 정지 화면을 못 읽으면 쪽지 없이 둔다. '처음부터'를 누르면 다시 살핀다. */ }
+  }
+  // 끝까지 봤는데 아직 판정이 없으면(아주 짧은 영상) 마지막 장면을 사진처럼 한 번 판정해 남긴다.
+  function lastSceneVerdict() {
+    if (verdictKey === 'none') judgeStill();
   }
 
   // 영상의 재생 상태는 영상이 알리는 대로 따른다(단추 말고 브라우저나 기기가 멈추는 경우도 있다).

@@ -19,6 +19,36 @@ export const TRIAL_WORDS = Object.freeze({
 });
 export const wordsFor = (modelKind) => TRIAL_WORDS[modelKind] ?? TRIAL_WORDS.image;
 
+/** 물음에 넣는 답 이름의 길이. 넘으면 자르고 줄임표를 붙인다(답 이름은 30자까지 쓸 수 있다). */
+export const ASK_NAME = 12;
+export const askName = (name) => { const a = Array.from(name); return a.length > ASK_NAME ? `${a.slice(0, ASK_NAME).join('')}…` : name; };
+const WHY = Object.freeze({
+  unsure: "기계가 모르겠다고 했습니다. 그래서 결과는 '모르겠다고 했다'입니다.",
+  odd: "배우지 않은 것인데 답을 냈습니다. 그래서 결과는 '틀렸다'입니다. 모델은 배운 답 가운데 하나로만 답합니다.",
+  pick: '기계의 답이 맞았는지 틀렸는지 골라 주세요.',
+});
+/**
+ * 적는 칸의 물음 셋. 붙잡은 답이 있으면 그 이름을 넣어, 지금 화면이 아니라 붙잡은 답을 두고 고르는 것임을 알린다
+ * (글을 먼저 쓰고 나중에 다른 것을 비추면 앞 화면의 답이 붙잡혀 있다).
+ * 이름 뒤에는 조사를 붙이지 않는다. 답 이름의 받침을 알 수 없어서 '붙잡은 답(오렌지)이'처럼 괄호에 넣는다.
+ * reading: 붙잡은 답이나 지금 보이는 답 { got } 또는 null. held: 그 답을 붙잡았는가. odd: 배우지 않은 것으로 골랐는가.
+ * 돌려주는 것: { kind: 배운 것인가를 묻는 말, result: 결과를 묻는 말, why: 결과 아래의 한 줄 }
+ */
+export function askLines({ reading = null, held = false, odd = false, names = [], modelKind = 'image' } = {}) {
+  const w = wordsFor(modelKind);
+  if (!reading) return { kind: w.ask, result: '기계의 답은 어땠나요?', why: '' };
+  if (!held) return { kind: w.ask, result: '기계의 답은 어땠나요?', why: reading.got < 0 ? WHY.unsure : odd ? WHY.odd : WHY.pick };
+  if (reading.got < 0) {
+    return { kind: `기계가 '모르겠어요'라고 했을 때 ${w.ask}`, result: "붙잡은 답은 '모르겠어요'입니다.", why: WHY.unsure };
+  }
+  const n = askName(names[reading.got] ?? `답 ${reading.got + 1}`);
+  return {
+    kind: `붙잡은 답(${n})이 나왔을 때 ${w.ask}`,
+    result: `붙잡은 답(${n})이 맞았나요?`,
+    why: odd ? WHY.odd : `붙잡은 답(${n})이 맞았는지 틀렸는지 골라 주세요.`,
+  };
+}
+
 const cut = (s, n) => Array.from(s).slice(0, n).join('');
 
 /**

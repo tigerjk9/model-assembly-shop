@@ -7,19 +7,15 @@ import { h } from './dom.js';
 import { mountMachine, showPct } from './machine.js';
 import { cleanText } from './spec.js';
 import { buildSpec } from './make-state.js';
-import { addTest, gate, resultChoices, wordsFor } from './trial.js';
+import { addTest, askLines, gate, resultChoices, wordsFor } from './trial.js';
 import { testRows } from './card-view.js';
 
 const $ = (id) => document.getElementById(id);
-const WHY = {
-  unsure: "기계가 모르겠다고 했습니다. 그래서 결과는 '모르겠다고 했다'입니다.",
-  odd: "배우지 않은 것인데 답을 냈습니다. 그래서 결과는 '틀렸다'입니다. 모델은 배운 답 가운데 하나로만 답합니다.",
-  pick: '기계의 답이 맞았는지 틀렸는지 골라 주세요.',
-};
+const KEPT_TEXT = '쓴 글은 그대로 있습니다. 새 답에 맞는지 보세요.'; // 붙잡은 답을 놓았는데 글이 남아 있을 때 덧붙인다
 
 /**
  * hooks.draft(): 지금 쓰던 내용. hooks.saved(): 기록이나 기준선이 바뀌어 보관하고 다른 곳을 다시 그려야 할 때. hooks.marks(): 고른 칸의 표시를 다시 붙인다.
- * 돌려주는 것: enter(시험 단계로 들어옴), leave(떠남), render(기록과 안내를 다시 그림), note(안내 한 줄).
+ * 돌려주는 것: enter(시험 단계로 들어옴), leave(떠남), render(기록과 안내를 다시 그림), note(안내 한 줄), reset(모두 지움).
  */
 export function createTester(hooks) {
   let machine = null;
@@ -52,9 +48,11 @@ export function createTester(hooks) {
     unpick([...KINDS, ...RESULTS]);
     return true;
   }
+  /** 놓은 뒤에도 글 칸에 글이 남아 있으면, 앞의 답을 두고 쓴 글일 수 있다고 알림 끝에 덧붙인다. 글이 비어 있으면 붙이지 않는다. */
+  const withKept = (text) => ($('t-what').value.trim() ? `${text} ${KEPT_TEXT}`.trim() : text);
   /** 보던 것이 달라졌다(다른 사진이나 영상, 카메라를 켜고 끔, 기준선): 앞의 답은 이제 쓸 수 없다. 붙잡고 있었으면 놓고 한 줄로 알린다. */
   function stale(why) {
-    if (release()) say(`${why} 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요.`);
+    if (release()) say(withKept(`${why} 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요.`));
     seen = null;
     renderGot();
   }
@@ -98,7 +96,6 @@ export function createTester(hooks) {
     } else {
       got.textContent = `${held ? '붙잡은 답' : '기계의 답'}: ${said(reading)}`;
     }
-    $('test-ask').textContent = w.ask;
     $('t-what-label').textContent = w.did;
     renderChoices();
   }
@@ -116,7 +113,11 @@ export function createTester(hooks) {
     }
     forced = Boolean(held) && open.length === 1; // 붙잡은 답을 두고만 정해 준다
     if (forced) $(`t-${open[0]}`).checked = true;
-    $('test-why').textContent = !reading ? '' : reading.got < 0 ? WHY.unsure : odd === true ? WHY.odd : WHY.pick;
+    // 물음에는 붙잡은 답의 이름을 넣는다. 지금 화면의 답이 아니라 붙잡은 답을 두고 고르는 것임을 알 수 있게(js/trial.js 의 askLines).
+    const ask = askLines({ reading, held: Boolean(held), odd: odd === true, names: names(), modelKind: hooks.draft().modelKind });
+    $('test-ask').textContent = ask.kind;
+    $('test-result-ask').textContent = ask.result;
+    $('test-why').textContent = ask.why;
     hooks.marks(); // 고른 칸의 표시를 다시 붙인다(js/make.js 의 markPicks)
   }
 
@@ -189,7 +190,7 @@ export function createTester(hooks) {
     if (!reading && !seen) { say(d.modelKind === 'audio' ? '아직 기계의 답이 없습니다. 먼저 위의 기계에서 마이크를 켜고 소리를 들려주세요.' : '아직 기계의 답이 없습니다. 먼저 위의 기계에서 카메라를 켜거나 사진을 골라 주세요.'); return; }
     if (!reading || odd === null) { say('모델이 배운 것인지 배우지 않은 것인지 골라 주세요.'); $('t-known').focus(); return; }
     const result = ['right', 'wrong', 'unsure'].find((k) => $(`t-${k}`).checked);
-    if (!result) { say('기계의 답이 맞았는지 틀렸는지 골라 주세요.'); $('t-right').focus(); return; }
+    if (!result) { say(askLines({ reading, held: true, names: names(), modelKind: d.modelKind }).why); $('t-right').focus(); return; }
     const next = addTest(d.tests, { what: $('t-what').value, got: reading.got, pct: reading.pct, result, odd }, d.items.length);
     if (next === d.tests) { say('기록하지 못했습니다. 다시 한번 비춘 뒤 적어 주세요.'); return; }
     d.tests = next;
@@ -222,6 +223,14 @@ export function createTester(hooks) {
     trouble = null;
   }
 
+  /** 처음부터 다시(모두 지우기): 기계를 거두고 붙잡은 답, 고른 것, 쓴 글과 글자 수, 알림까지 모두 비운다. */
+  function reset() {
+    leave();
+    clear({ text: true });
+    say('');
+    renderGot();
+  }
+
   /** 시험 단계에 들어왔다. 지금 내용으로 기계를 세운다(내용이 그대로면 세워 둔 것을 그대로 쓴다). */
   function enter() {
     const d = hooks.draft();
@@ -246,7 +255,7 @@ export function createTester(hooks) {
   // 만지는 곳은 모두 touch 로 모인다: 붙잡기 단추, 종류와 결과를 고름, 글 칸(들어감, 누름, 씀, 한글 조합을 시작함, 붙여 넣음).
   // 글 칸은 focus 만으로는 모자라다. 엔터로 기록하면 초점이 글 칸에 남아, 이어서 쓰거나 다시 눌러도 focus 가 일어나지 않는다.
   $('test-hold').addEventListener('click', () => {
-    if (held) { release(); say(''); renderGot(); } else touch(); // 다시 보기: 놓는다. 쓴 글은 남긴다.
+    if (held) { release(); say(withKept('')); renderGot(); } else touch(); // 다시 보기: 놓는다. 쓴 글은 남기고, 남은 글이 있으면 새 답에 맞는지 보라고 알린다.
     $('test-hold').focus();
   });
   for (const id of KINDS) $(id).addEventListener('change', () => {
@@ -268,5 +277,5 @@ export function createTester(hooks) {
     hooks.saved();
   });
 
-  return { enter, leave, render, note };
+  return { enter, leave, render, note, reset };
 }
