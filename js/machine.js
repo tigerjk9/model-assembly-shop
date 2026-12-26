@@ -171,7 +171,7 @@ const CONTROLS_ROW = 48; // 창 아래 단추 한 줄의 높이(px). 단추가 �
 /**
  * root 안에 기계를 세운다.
  * options.headingLevel: 이름판 제목의 단계(실행기 1, 들머리 2). options.exampleHref: 예시 기계로 가는 주소.
- * 조립 화면의 시험하기 단계가 쓰는 것(js/make-test.js): onEvent(무슨 일, 내용)로 방금의 판정('read')과 켜지 못한 까닭('trouble'), 준비됨('ready')을 알리고,
+ * 조립 화면의 시험하기 단계가 쓰는 것(js/make-test.js): onEvent(무슨 일, 내용)로 방금의 판정('read')과 켜지 못한 까닭('trouble'), 준비됨('ready'), 보던 것이 달라짐('source')을 알리고,
  * remember 가 거짓이면 찾은 답을 이 기기에 남기지 않으며, fit 이 거짓이면 창 크기를 첫 화면에 맞추지 않는다(CSS 가 정한다).
  * 돌려주는 것의 setMin(0.5~0.99)은 기준선을 그 자리에서 바꾼다.
  */
@@ -628,6 +628,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     el.dataset.verdict = 'none';
     renderGauge(null);
     renderSlip({ kind: 'none' });
+    onEvent('source', {}); // 보던 것이 달라졌다(켜고 끔, 다른 영상, 기준선). 앞의 답은 이제 이 화면의 답이 아니다.
     onEvent('read', { kind: 'none', index: -1, top: -1, conf: 0 });
   }
 
@@ -985,6 +986,7 @@ export function mountMachine(root, spec, { headingLevel = 1, exampleHref = 'run.
     if (read !== photoRead || before !== token || !model || destroyed) { URL.revokeObjectURL(url); return; }
     const mine = ++token;
     stopSources();
+    onEvent('source', {}); // 다른 사진이다. 앞 사진의 답을 붙잡고 있었다면 놓게 한다.
     try {
       const side = Math.min(1040, Math.min(img.naturalWidth, img.naturalHeight));
       const box = cropBox(img.naturalWidth, img.naturalHeight, side);

@@ -116,14 +116,14 @@
           <div id="test-blocked" class="alert" role="alert" hidden></div>
           <div id="test-machine" class="test-machine"></div>
           <div class="test-desk">
-            <form id="test-form" class="test-form" novalidate data-ready="false">
+            <form id="test-form" class="test-form" novalidate autocomplete="off" data-ready="false">
               <h3 class="group-title">방금 것 적어 두기</h3>
               <p id="test-got" class="test-got" role="status"></p>
               <div class="actions test-hold-row">
                 <button id="test-hold" type="button" class="btn btn-small" aria-describedby="h-test-hold" hidden>이 답 붙잡기</button>
               </div>
               <p id="test-live" class="hint" role="status" hidden></p>
-              <p id="h-test-hold" class="hint">화면이 바뀌어도 적는 동안 답이 바뀌지 않게 붙잡아 둡니다. 아래 칸을 고르거나 쓰기 시작하면 저절로 붙잡습니다.</p>
+              <p id="h-test-hold" class="hint" hidden></p>
               <fieldset class="picks">
                 <legend id="test-ask">무엇을 비췄나요?</legend>
                 <div class="chips">

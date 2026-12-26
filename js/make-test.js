@@ -23,18 +23,51 @@ const WHY = {
  */
 export function createTester(hooks) {
   let machine = null;
-  // 기계의 답은 둘로 나눠 든다. seen: 지금 화면에 대한 가장 새 답(카메라면 계속 바뀐다). held: 적으려고 붙잡아 둔 답.
-  // 기록에는 붙잡은 답만 쓴다. 붙잡지 않으면 적는 사이 화면이 바뀌어, 고른 결과와 다른 답이 기록에 남는다.
-  let seen = null; // { got, pct, top }
-  let held = null;
+  // ---- 붙잡기의 원칙. 붙잡은 답(held)과 기다림(armed)은 아래 touch·release·stale·clear 네 함수만 바꾼다. 화면의 값을 만지는 곳은 모두 touch 를 부른다.
+  // 1) 기록에 들어갈 값(배운 것인가, 결과, 글)을 처음 만지는 순간 그때의 답을 붙잡는다. 답이 아직 없으면 처음 오는 답을 붙잡는다.
+  // 2) 기록되는 답과 %는 언제나 붙잡은 것이다. 붙잡은 답이 없으면 기록할 수 없다.
+  // 3) 붙잡은 답을 놓으면 그 답을 보고 고른 것(배운 것인가, 결과)도 함께 지운다. 고른 것이 있다면 붙잡은 답이 있거나 답을 기다리는 중이다.
+  // 4) 기록이 끝나면 붙잡은 답, 고른 것, 쓴 글을 모두 비운다. 다음 기록은 새로 붙잡는다.
+  let seen = null; // 지금 화면에 대한 가장 새 답(카메라면 계속 바뀐다): { got, pct, top }
+  let held = null; // 붙잡은 답
+  let armed = false; // 답이 아직 없을 때 만졌다. 처음 오는 답을 바로 붙잡는다.
+  let forced = false; // 지금 골라진 결과는 사용자가 고른 것이 아니라 하나뿐이어서 저절로 정해진 것이다(renderChoices 가 정한다)
   let trouble = null; // 시험을 못 하는 까닭: { title, body }
   let mountedFor = '';
+
+  const KINDS = ['t-known', 't-odd'];
+  const RESULTS = ['t-right', 't-wrong', 't-unsure'];
+  const unpick = (ids) => { for (const id of ids) $(id).checked = false; };
+
+  /** 만졌다(원칙 1): 답이 보이면 그 답을 붙잡고, 아직 없으면 처음 오는 답을 붙잡게 해 둔다. */
+  function touch() {
+    if (held) return;
+    if (seen) { held = seen; armed = false; } else armed = true;
+    renderGot();
+  }
+  /** 놓는다(원칙 3): 붙잡은 답과, 그 답을 보고 고른 것. 쓴 글은 남긴다. 놓은 것이 있었으면 참. */
+  function release() {
+    if (!held) return false;
+    held = null;
+    unpick([...KINDS, ...RESULTS]);
+    return true;
+  }
+  /** 보던 것이 달라졌다(다른 사진이나 영상, 카메라를 켜고 끔, 기준선): 앞의 답은 이제 쓸 수 없다. 붙잡고 있었으면 놓고 한 줄로 알린다. */
+  function stale(why) {
+    if (release()) say(`${why} 붙잡은 답과 고른 것을 비웠습니다. 새 답을 보고 다시 골라 주세요.`);
+    seen = null;
+    renderGot();
+  }
+  /** 빈 상태로(원칙 4). 기록한 뒤에는 쓴 글까지 비우고, 단계를 떠날 때는 글만 남긴다. */
+  function clear({ text }) {
+    seen = null; held = null; armed = false;
+    unpick([...KINDS, ...RESULTS]);
+    if (text) { $('t-what').value = ''; $('c-t-what').textContent = '0 / 30'; }
+  }
 
   const names = () => hooks.draft().items.map((it, i) => cleanText(it.name) || it.label || `답 ${i + 1}`);
   const oddPick = () => ($('t-odd').checked ? true : $('t-known').checked ? false : null);
   const same = (a, b) => a.got === b.got && a.pct === b.pct && a.top === b.top;
-  /** 적기 시작했는가: 배운 것인지 아닌지를 골랐다. 이때부터는 답이 있으면 반드시 붙잡혀 있다(고른 결과와 기록되는 답이 어긋나지 않게). */
-  const started = () => oddPick() !== null;
   const say = (text) => { const s = $('test-status'); s.textContent = text; s.hidden = !text; };
 
   function renderGot() {
@@ -45,15 +78,19 @@ export function createTester(hooks) {
     const said = (r) => (r.got >= 0 ? `${names()[r.got]} (확신 ${r.pct}%)` : r.top >= 0 ? `모르겠어요 (가장 높은 답 ${names()[r.top]} ${r.pct}%)` : '모르겠어요 (사람이 보이지 않습니다)');
     $('test-form').dataset.ready = reading ? 'true' : 'false';
     $('test-form').dataset.held = held ? 'true' : 'false';
+    $('test-form').dataset.armed = armed ? 'true' : 'false';
     const hold = $('test-hold');
     hold.hidden = !reading;
     hold.textContent = held ? '다시 보기' : '이 답 붙잡기';
-    $('h-test-hold').hidden = !reading;
-    $('h-test-hold').textContent = held ? "붙잡은 답으로 기록합니다. 다른 것으로 다시 하려면 '다시 보기'를 누릅니다." : '화면이 바뀌어도 적는 동안 답이 바뀌지 않게 붙잡아 둡니다. 아래 칸을 고르거나 쓰기 시작하면 저절로 붙잡습니다.';
-    // 붙잡아 둔 동안 기계가 다른 답을 내고 있으면 알려 준다(기록은 붙잡은 답으로 한다)
-    const moved = held && seen && held.got !== seen.got; // 확신 숫자만 달라진 것은 다른 답이 아니다
+    // 안내는 언제나 한 줄만 보인다. 붙잡아 둔 동안 기계가 다른 답을 내고 있으면 그것을 알리는 줄로 바꾼다(기록은 붙잡은 답으로 한다).
+    const moved = Boolean(held && seen && held.got !== seen.got); // 확신 숫자만 달라진 것은 다른 답이 아니다
     $('test-live').hidden = !moved;
-    $('test-live').textContent = moved ? `지금 기계는 다른 답을 내고 있습니다: ${said(seen)}. 기록은 붙잡은 답으로 합니다.` : '';
+    $('test-live').textContent = !moved ? '' : `${seen.got >= 0 ? `지금 기계의 답은 ${names()[seen.got]}입니다.` : '지금 기계는 모르겠다고 합니다.'} 기록은 붙잡은 답으로 합니다.`;
+    const hint = held ? "기록은 이 답으로 합니다. 놓으려면 '다시 보기'를 누릅니다."
+      : seen ? '쓰거나 고르기 시작하면 이 답을 저절로 붙잡습니다.'
+      : armed ? '답이 나오면 그 답을 바로 붙잡습니다.' : '';
+    $('h-test-hold').textContent = hint;
+    $('h-test-hold').hidden = !hint || moved;
     if (!reading) {
       got.textContent = trouble ? '지금은 기계가 답을 낼 수 없습니다.'
         : d.modelKind === 'audio' ? '아직 기계의 답이 없습니다. 위의 기계에서 마이크를 켜고 소리를 들려주세요.'
@@ -77,7 +114,8 @@ export function createTester(hooks) {
       if (input.disabled) input.checked = false;
       input.closest('label').classList.toggle('is-off', input.disabled);
     }
-    if (open.length === 1) $(`t-${open[0]}`).checked = true;
+    forced = Boolean(held) && open.length === 1; // 붙잡은 답을 두고만 정해 준다
+    if (forced) $(`t-${open[0]}`).checked = true;
     $('test-why').textContent = !reading ? '' : reading.got < 0 ? WHY.unsure : odd === true ? WHY.odd : WHY.pick;
     hooks.marks(); // 고른 칸의 표시를 다시 붙인다(js/make.js 의 markPicks)
   }
@@ -126,8 +164,10 @@ export function createTester(hooks) {
       // 그림 모델과 자세 모델은 카메라가 안 돼도 사진으로 시험할 수 있다(기계의 알림이 그 길을 알려 준다). 막힌 것으로 보지 않는다.
       if (data.what === 'camera') return;
       trouble = { what: data.what, title: data.title, body: data.body };
-      seen = null; held = null;
+      clear({ text: false });
       renderBlocked(); renderGot();
+    } else if (type === 'source') {
+      stale('보는 것이 바뀌어서');
     } else if (type === 'read' && !(trouble && trouble.fix)) {
       if (data.kind !== 'answer' && data.kind !== 'unsure') return; // 대기와 조용함은 적을 것이 아니다. 앞의 답을 그대로 둔다.
       if (trouble) { trouble = null; renderBlocked(); }
@@ -135,9 +175,8 @@ export function createTester(hooks) {
       const next = data.kind === 'answer' ? { got: data.index, pct: showPct(data.conf, min), top: data.index } : { got: -1, pct: data.top >= 0 ? showPct(data.conf, min) : 0, top: data.top };
       if (seen && same(seen, next)) return;
       seen = next;
-      // 이미 적기 시작했는데(배운 것인지 골랐다) 첫 답이 지금 왔으면 그 답을 붙잡는다. 그 뒤로 오는 답이 기록을 바꾸지 못하게.
-      if (!held && started()) held = seen;
-      renderGot();
+      // 답이 오기 전에 이미 만졌으면(armed) 지금 온 첫 답을 붙잡는다. 그 뒤로 오는 답이 기록을 바꾸지 못하게.
+      if (armed) touch(); else renderGot();
     }
   }
 
@@ -145,20 +184,17 @@ export function createTester(hooks) {
     ev.preventDefault();
     const d = hooks.draft();
     const odd = oddPick();
-    if (!held && seen) { held = seen; renderGot(); } // 누른 순간의 답을 붙잡고, 아래에서 그 답에 맞는 결과가 골라져 있는지 다시 본다
+    // 원칙 2: 붙잡은 답만 쓴다. 기록하기 단추는 값이 아니어서 누른다고 붙잡지 않는다(고른 것이 있다면 이미 붙잡혀 있다).
     const reading = held;
-    if (!reading) { say(d.modelKind === 'audio' ? '아직 기계의 답이 없습니다. 먼저 위의 기계에서 마이크를 켜고 소리를 들려주세요.' : '아직 기계의 답이 없습니다. 먼저 위의 기계에서 카메라를 켜거나 사진을 골라 주세요.'); return; }
-    if (odd === null) { say('모델이 배운 것인지 배우지 않은 것인지 골라 주세요.'); $('t-known').focus(); return; }
+    if (!reading && !seen) { say(d.modelKind === 'audio' ? '아직 기계의 답이 없습니다. 먼저 위의 기계에서 마이크를 켜고 소리를 들려주세요.' : '아직 기계의 답이 없습니다. 먼저 위의 기계에서 카메라를 켜거나 사진을 골라 주세요.'); return; }
+    if (!reading || odd === null) { say('모델이 배운 것인지 배우지 않은 것인지 골라 주세요.'); $('t-known').focus(); return; }
     const result = ['right', 'wrong', 'unsure'].find((k) => $(`t-${k}`).checked);
     if (!result) { say('기계의 답이 맞았는지 틀렸는지 골라 주세요.'); $('t-right').focus(); return; }
     const next = addTest(d.tests, { what: $('t-what').value, got: reading.got, pct: reading.pct, result, odd }, d.items.length);
     if (next === d.tests) { say('기록하지 못했습니다. 다시 한번 비춘 뒤 적어 주세요.'); return; }
     d.tests = next;
     say('');
-    seen = null; held = null;
-    $('t-what').value = '';
-    $('c-t-what').textContent = '0 / 30';
-    $('t-known').checked = false; $('t-odd').checked = false;
+    clear({ text: true });
     note('');
     hooks.saved();
     renderGot(); renderLog();
@@ -182,7 +218,7 @@ export function createTester(hooks) {
     machine?.destroy();
     machine = null;
     mountedFor = '';
-    seen = null; held = null;
+    clear({ text: false });
     trouble = null;
   }
 
@@ -207,27 +243,26 @@ export function createTester(hooks) {
 
   $('test-form').addEventListener('submit', record);
   $('test-undo').addEventListener('click', undo);
-  // 붙잡기: 단추로, 또는 적기 시작하는 순간(종류나 결과를 고른다, 글 칸에 들어간다) 저절로. 키보드로 칸에 들어가도 같다.
-  const grab = () => { if (!held && seen) { held = seen; renderGot(); } };
+  // 만지는 곳은 모두 touch 로 모인다: 붙잡기 단추, 종류와 결과를 고름, 글 칸(들어감, 누름, 씀, 한글 조합을 시작함, 붙여 넣음).
+  // 글 칸은 focus 만으로는 모자라다. 엔터로 기록하면 초점이 글 칸에 남아, 이어서 쓰거나 다시 눌러도 focus 가 일어나지 않는다.
   $('test-hold').addEventListener('click', () => {
-    if (held) {
-      // 다시 보기: 붙잡은 답을 놓고, 그 답을 두고 고른 것(배운 것인가, 결과)도 지운다. 쓴 글은 남긴다.
-      held = null; say('');
-      for (const id of ['t-known', 't-odd', 't-right', 't-wrong', 't-unsure']) $(id).checked = false;
-    } else if (seen) held = seen;
-    renderGot();
+    if (held) { release(); say(''); renderGot(); } else touch(); // 다시 보기: 놓는다. 쓴 글은 남긴다.
     $('test-hold').focus();
   });
-  for (const id of ['t-known', 't-odd']) $(id).addEventListener('change', () => { say(''); grab(); renderChoices(); });
-  for (const id of ['t-right', 't-wrong', 't-unsure']) $(id).addEventListener('change', grab);
-  $('t-what').addEventListener('focus', grab);
+  for (const id of KINDS) $(id).addEventListener('change', () => {
+    say('');
+    if (forced) unpick(RESULTS); // 앞의 종류 때문에 저절로 정해졌던 결과는 풀고 다시 고르게 한다. 직접 고른 결과는 아직 고를 수 있으면 둔다.
+    touch();
+    renderChoices();
+  });
+  for (const id of RESULTS) $(id).addEventListener('change', touch);
+  for (const type of ['focus', 'click', 'input', 'compositionstart', 'paste']) $('t-what').addEventListener(type, touch);
   $('t-what').addEventListener('input', () => { $('c-t-what').textContent = `${Array.from($('t-what').value).length} / 30`; });
   $('t-min').addEventListener('input', () => {
     const d = hooks.draft();
     d.min = Number($('t-min').value);
     $('t-min-out').textContent = `${d.min}%`;
-    seen = null; held = null; // 앞의 답은 옛 기준선으로 낸 것이다
-    renderGot();
+    stale('기준선이 바뀌어서'); // 앞의 답은 옛 기준선으로 낸 것이다
     machine?.setMin(d.min / 100);
     mountedFor = JSON.stringify(buildSpec(d));
     hooks.saved();
