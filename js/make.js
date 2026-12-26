@@ -14,7 +14,7 @@ import { renderPreview } from './make-preview.js';
 import { QR_DENSE, QR_MAX, drawQr, qrMatrix, qrScale } from './qr.js';
 import { gate } from './trial.js';
 import { draftLink, packLink, promptText, sheetData } from './handout.js';
-import { renderSheet } from './card-view.js';
+import { fitSheet, renderSheet } from './card-view.js';
 import { createTester } from './make-test.js';
 
 const $ = (id) => document.getElementById(id);
@@ -489,6 +489,8 @@ function drawSheet() {
     drawQr(qr, outMatrix, { scale: qrScale(outMatrix, 720, 3), ink: '#000000', paper: '#FFFFFF' });
   }
   renderSheet($('sheet'), sheetData(draft, outLink, Boolean(outMatrix)), qr);
+  // 칸이 많은 QR 은 더 크게 찍는다(45mm 에 칸이 150개를 넘으면 칸 하나가 0.3mm 아래로 내려간다)
+  if (qr && outMatrix.size + 8 > 150) { qr.parentElement.dataset.big = 'true'; fitSheet($('sheet')); }
 }
 
 function printSheet() {
@@ -730,6 +732,8 @@ document.addEventListener('click', (ev) => {
   setStep(Number(go.dataset.go ?? go.dataset.step));
 });
 window.addEventListener('pagehide', persistNow);
+// 글꼴이 늦게 오면 글자 너비가 달라진다. 설명서의 높이를 다시 잰다.
+document.fonts?.ready.then(() => { if ($('sheet').childElementCount) fitSheet($('sheet')); });
 // 같은 화면에서 주소 뒤만 바뀌면(다른 서비스의 '고쳐서 만들기'를 붙여 넣음) 처음부터 다시 읽는다.
 window.addEventListener('hashchange', () => { if (readHash(location.hash) !== null || /[#&]tm=/.test(location.hash)) location.reload(); });
 

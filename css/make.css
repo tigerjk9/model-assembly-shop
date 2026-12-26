@@ -226,6 +226,8 @@ legend { padding: 0; }
 .test-form, .test-side, .test-log { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .test-got { padding: 10px 14px; border: var(--frame) solid var(--ink); font-weight: 800; font-size: 1.1em; line-height: 1.4; }
 .test-form[data-ready='false'] .test-got { border: var(--line) dashed var(--ink); padding: 12px 16px; font-weight: 500; font-size: 1em; }
+.test-form[data-held='true'] .test-got { background: var(--ink); color: var(--paper); } /* 붙잡은 답: 잉크로 채운다(끝낸 단계, 고른 칸과 같은 문법) */
+.test-hold-row { margin-top: -6px; }
 .picks { display: grid; gap: 6px; }
 .picks legend { float: left; width: 100%; margin-bottom: 6px; font-weight: 800; }
 .picks .hint { clear: both; }

@@ -81,6 +81,14 @@ export function gotText(t, names) {
   return t.got < 0 ? '모르겠어요' : names[t.got] ?? `답 ${t.got + 1}`;
 }
 
+/** 답도 없고 확신도 0 인 기록: 자세 모델이 사람을 보지 못한 때다. 확신 0% 라고 적으면 뜻이 없어서 따로 적는다. */
+export const sawNobody = (t) => t.got < 0 && t.pct === 0;
+/** 표의 칸에 따로 적는 글 둘: 기계의 답("오렌지", "모르겠어요", "모르겠어요(사람이 보이지 않음)")과 확신("99%", 사람이 안 보였으면 "없음"). */
+export const gotCell = (t, names) => (sawNobody(t) ? '모르겠어요(사람이 보이지 않음)' : gotText(t, names));
+export const pctText = (t) => (sawNobody(t) ? '없음' : `${t.pct}%`);
+/** 한 줄로 적는 글: "오렌지 99%", "모르겠어요 62%", "모르겠어요(사람이 보이지 않음)". */
+export const gotLine = (t, names) => (sawNobody(t) ? gotCell(t, names) : `${gotText(t, names)} ${t.pct}%`);
+
 /**
  * 기록을 세 묶음으로 나눈다(설명서의 '잘 아는 것 / 틀린 것 / 모르겠다고 한 것').
  * 돌려주는 것: { right: [...], wrong: [...], unsure: [...] } 각각 기록 그대로.

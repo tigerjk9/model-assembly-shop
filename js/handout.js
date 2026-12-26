@@ -1,9 +1,10 @@
 // 내보내는 글 두 가지를 만든다: 인쇄용 '내 모델 설명서'의 자료와, 더 키우고 싶을 때 쓰는 지시문.
-// 화면을 모르는 순수 모듈이라 node --test 로 시험한다. 학생이 쓴 글은 어디에서도 해석하지 않고 글자 그대로 옮긴다.
+// 화면을 모르는 순수 모듈이라 node --test 로 시험한다. 학생이 쓴 글은 어디에서도 해석하지 않는다.
+// 지시문 안에서만은 글이 따옴표를 빠져나와 지시처럼 보이지 않게 줄바꿈과 따옴표, 대괄호를 바꿔 넣는다(inQuote).
 
 import { KIND_NAMES, LIMITS, cleanText, encodeSpec } from './spec.js';
 import { MODEL_KIND_NAMES, buildSpec, canExport, titleOf } from './make-state.js';
-import { CARD_STEPS, RESULT_NAMES, cardFor, gotText, sortTests, wordsFor } from './trial.js';
+import { CARD_STEPS, RESULT_NAMES, cardFor, gotCell, gotLine, gotText, pctText, sawNobody, sortTests, wordsFor } from './trial.js';
 
 const TM_MODELS = 'https://teachablemachine.withgoogle.com/models/';
 /** 설명서 한 장에 싣는 시험 기록의 수(최근 것부터). 넘으면 '외 N개'라고 적는다. */
@@ -18,7 +19,7 @@ const quietAt = (draft) => (typeof draft.quiet === 'string' && draft.quiet !== '
 
 /** 시험 기록 하나를 한 줄로: "주황색 공 → 오렌지 99%". 무엇을 비췄는지 안 적었으면 '(적지 않음)'. */
 export function testLine(t, itemNames) {
-  return `${t.what || '(적지 않음)'} → ${gotText(t, itemNames)} ${t.pct}%`;
+  return `${t.what || '(적지 않음)'} → ${gotLine(t, itemNames)}`;
 }
 
 /**
@@ -43,14 +44,14 @@ export function sheetData(draft, link = '', hasQr = false) {
     answerCount: taught.length,
     min: draft.min,
     did: w.did,
-    rows: shown.map((t, i) => ({ no: draft.tests.length - shown.length + i + 1, what: t.what, odd: t.odd, got: gotText(t, all), pct: t.pct, result: RESULT_NAMES[t.result] })),
+    rows: shown.map((t, i) => ({ no: draft.tests.length - shown.length + i + 1, what: t.what, odd: t.odd, got: gotCell(t, all), pct: t.pct, pctText: pctText(t), result: RESULT_NAMES[t.result] })),
     more: draft.tests.length - shown.length,
     total: draft.tests.length,
     counts: { right: groups.right.length, wrong: groups.wrong.length, unsure: groups.unsure.length },
     right: lines(groups.right),
     wrong: lines(groups.wrong),
     unsure: lines(groups.unsure),
-    trust: cleanText(draft.trust ?? '', true),
+    trust: cleanText(draft.trust ?? '', true).replace(/\s+/g, ' ').trim(), // 종이에서는 줄바꿈을 빈칸으로 접는다(한 장에 들어가게)
     link: link && link.length <= SHEET_LINK ? link : '',
     linkNote: !link ? '' : link.length <= SHEET_LINK ? '' : hasQr ? '링크가 길어서 글자로는 싣지 않았습니다. QR 로 열어 주세요.' : '링크가 길어서 QR 과 링크를 싣지 못했습니다. 조립 화면의 링크 복사로 나눠 주세요.',
     hasQr,
@@ -115,11 +116,25 @@ const KIND_ASK = {
 };
 
 const OTHER = { image: '다른 것을 비춰도', pose: '다른 자세를 해도', audio: '다른 소리를 들어도' };
-const quote = (s) => `"${s}"`;
+/**
+ * 학생이 쓴 글을 지시문의 큰따옴표 안에 넣을 수 있게 바꾼다. 글이 따옴표를 닫고 새 줄에서 진짜 절([꼭 지킬 것] 따위)처럼 보이지 못하게 한다.
+ * 줄바꿈과 탭, 제어 문자, 줄을 나누는 글자는 빈칸으로 접고, 감싸는 데 쓰는 따옴표류는 작은따옴표로, 대괄호류는 둥근 괄호로 바꾼다.
+ * 화면과 설명서의 글은 건드리지 않는다. 지시문 안에서만 쓴다.
+ */
+export function inQuote(s) {
+  return String(s ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, ' ')
+    .replace(/["\u201C\u201D\u201E\u201F\u00AB\u00BB\u300C\u300D\u300E\u300F\u301D\u301E\u301F\uFF02\uFF62\uFF63\u2033\u2036]/g, "'")
+    .replace(/[\[\uFF3B\u3010\u3014\u3016\u3018\u301A\u27E6]/g, '(')
+    .replace(/[\]\uFF3D\u3011\u3015\u3017\u3019\u301B\u27E7]/g, ')')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const quote = (s) => `"${inQuote(s)}"`;
 
 /**
  * 더 키우고 싶을 때 쓰는 지시문. 내 모델과 틀, 쓴 내용, 시험해 본 결과를 한국어 글로 적는다.
- * 특정 제품의 이름은 적지 않는다. 학생이 쓴 글은 따옴표 안에 글자 그대로 넣는다.
+ * 특정 제품의 이름은 적지 않는다. 학생이 쓴 글은 따옴표 안에 한 줄로 넣는다(inQuote: 따옴표를 빠져나오지 못하게 한다).
  */
 export function promptText(draft) {
   const all = names(draft);
@@ -167,7 +182,7 @@ export function promptText(draft) {
     out.push('');
     out.push('[내가 시험해 본 결과]');
     for (const x of draft.tests.slice(-SHEET_TESTS)) {
-      out.push(`- ${x.odd ? '배우지 않은 것' : '배운 것'} ${quote(x.what || '적지 않음')}: 기계의 답은 ${quote(gotText(x, all))}, 확신 ${x.pct}%, 결과는 ${RESULT_NAMES[x.result]}`);
+      out.push(`- ${x.odd ? '배우지 않은 것' : '배운 것'} ${quote(x.what || '적지 않음')}: 기계의 답은 ${quote(gotText(x, all))}, ${sawNobody(x) ? '사람이 보이지 않았음' : `확신 ${x.pct}%`}, 결과는 ${RESULT_NAMES[x.result]}`);
     }
     if (t(draft.trust ?? '', true)) out.push(`- 이 기계를 믿으면 안 되는 때: ${quote(t(draft.trust, true))}`);
   }

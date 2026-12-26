@@ -1157,31 +1157,52 @@ await group('내 모델 설명서: 인쇄 화면에는 설명서만 보이고 A4
   check('믿으면 안 되는 때: 글자 수를 센다', (await text(page, '#c-trust')) === '35 / 200');
   await page.waitForFunction(() => document.querySelector('#sheet .sheet-trust')?.textContent.includes('주황색 공'));
   check('쓴 글이 설명서에 글자 그대로 실리고 빈 줄은 사라진다', await page.locator('#sheet .sheet-lines').count() === 0);
-  // 가장 긴 경우: 답 12개, 기록 20개(30자), 200자
-  const d = await kept(page);
-  const big = { ...d, model: 'tm:BIGmodel001', modelKind: 'image', title: '가'.repeat(60), by: '나'.repeat(20), items: Array.from({ length: 12 }, (_, i) => ({ label: `답 ${i + 1}`, name: `${'다'.repeat(27)}${i + 10}`, text: '', hint: '', do: '', color: '' })), tests: Array.from({ length: 20 }, (_, i) => ({ what: `${'라'.repeat(27)} ${i + 10}`, got: i % 3 === 2 ? -1 : i % 12, pct: 100, result: i % 3 === 2 ? 'unsure' : i % 3 ? 'wrong' : 'right', odd: i % 3 !== 0 })), trust: '마'.repeat(200), step: 5 };
+  check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
   await ctx.close();
-  const two = await open(browser, 'make.html', { ctxOptions: { viewport: { width: 703, height: 1032 } }, setup: seeded(big) }); // A4 에서 여백 12mm 를 뺀 넓이
-  await outLink(two.page);
-  await two.page.waitForFunction(() => document.querySelectorAll('#sheet table tbody tr').length === 12);
-  await two.page.emulateMedia({ media: 'print' });
-  const long = (await text(two.page, '#sheet')).replace(/\s+/g, ' ');
-  check('기록이 많으면 최근 12개만 싣고 외 8개라고 적는다(번호는 9부터 20)', long.includes('외 8개') && (await two.page.locator('#sheet table tbody td:first-child').allTextContents()).join() === '9,10,11,12,13,14,15,16,17,18,19,20');
-  const tall = await two.page.evaluate(() => Math.round(document.querySelector('#sheet').getBoundingClientRect().height));
-  check('가장 긴 경우(답 12개, 기록 20개, 200자)에도 A4 한 장이다(여유를 둔다: 쓸 수 있는 높이 1032px 가운데 1000px 안)', await pdfPages(two.page) === 1 && tall <= 1000, `${tall}px`);
-  check('가장 긴 경우에도 종이 밖으로 넘치는 글이 없다', await two.page.evaluate(() => { const s = document.querySelector('#sheet'); return s.scrollWidth <= s.clientWidth + 1 && [...s.querySelectorAll('td, li, p')].every((e) => e.getBoundingClientRect().right <= s.getBoundingClientRect().right + 1); }));
-  if (SHOTS) await two.page.screenshot({ path: `${SHOTS}print-worst.png`, fullPage: true });
-  // 글자를 키우는 경우 가운데 긴 것: 답 6개, 기록 6개, 글을 모두 더해 300자쯤
-  const mid = await open(browser, 'make.html', { ctxOptions: { viewport: { width: 703, height: 1032 } }, setup: seeded({ ...big, title: '가'.repeat(30), items: big.items.slice(0, 6).map((it, i) => ({ ...it, name: `${'다'.repeat(8)}${i}` })), tests: big.tests.slice(0, 6).map((t, i) => ({ ...t, got: t.got < 0 ? -1 : i, what: `${'라'.repeat(10)}${i}` })), trust: '마'.repeat(90) }) });
-  await outLink(mid.page);
-  await mid.page.waitForFunction(() => document.querySelectorAll('#sheet table tbody tr').length === 6);
-  await mid.page.emulateMedia({ media: 'print' });
-  const midTall = await mid.page.evaluate(() => Math.round(document.querySelector('#sheet').getBoundingClientRect().height));
-  check('내용이 적으면 글자를 키운다. 그 가운데 긴 경우(답 6개, 기록 6개, 글 300자쯤)도 A4 한 장이다', await mid.page.evaluate(() => document.querySelector('#sheet').dataset.roomy === 'true' && parseFloat(getComputedStyle(document.querySelector('#sheet .sheet-table')).fontSize) > 13) && await two.page.evaluate(() => document.querySelector('#sheet').dataset.roomy === 'false') && await pdfPages(mid.page) === 1 && midTall <= 1000, `${midTall}px`);
-  if (SHOTS) await mid.page.screenshot({ path: `${SHOTS}print-mid.png`, fullPage: true });
-  await mid.ctx.close();
-  check('콘솔 오류 0', errors.length === 0 && two.errors.length === 0, [...errors, ...two.errors].join(' | '));
-  await two.ctx.close();
+});
+
+await group('내 모델 설명서: 어떤 내용이어도 A4 한 장이다(기록 수, 긴 글, 줄바꿈 99줄, 답 8개와 12개, 긴 제목, 긴 링크의 큰 QR)', async () => {
+  const base = { v: 1, step: 5, link: '', model: 'tm:SHEETmodel1', modelKind: 'image', kind: 'dogam', by: '', goal: '', min: 90, unsure: '', quiet: null, share: true };
+  const rnd = (i, n) => Array.from({ length: n }, (_, k) => String.fromCharCode(0xAC00 + ((i * 977 + k * 131) % 11172))).join('');
+  const items = (n, long, textLen = 0) => Array.from({ length: n }, (_, i) => ({ label: `답 ${i + 1}`, name: long ? `${'다'.repeat(27)}${i + 10}` : `답이름${i + 1}`, text: textLen ? rnd(i, textLen) : '', hint: '', do: '', color: '' }));
+  const tests = (n, len, answers) => Array.from({ length: n }, (_, i) => ({ what: len ? `${'라'.repeat(len - 3)} ${i + 10}` : '', got: i % 3 === 2 ? -1 : i % answers, pct: i % 3 === 2 ? 70 : 100, result: i % 3 === 2 ? 'unsure' : i % 3 ? 'wrong' : 'right', odd: i % 3 !== 0 }));
+  const lines = (n) => Array.from({ length: n }, () => '가').join('\n');
+  const cases = [
+    ['short', '기록 3개, 짧은 글, 믿으면 안 되는 때 비움', { title: '사과와 오렌지 도감', items: items(2), tests: tests(3, 6, 2), trust: '' }],
+    ['', '기록 3개, 줄바꿈 15줄', { title: '사과와 오렌지 도감', items: items(2), tests: tests(3, 6, 2), trust: lines(15) }],
+    ['mid', '기록 6개 20자씩, 믿으면 안 되는 때 비움', { title: '사과와 오렌지 도감', items: items(2), tests: tests(6, 20, 2), trust: '' }],
+    ['', '기록 6개, 줄바꿈 11줄', { title: '사과와 오렌지 도감', items: items(2), tests: tests(6, 20, 2), trust: lines(11) }],
+    ['', '기록 6개 30자, 답 8개, 200자 한 줄', { title: '우리 반 도감', items: items(8, true), tests: tests(6, 30, 8), trust: '마'.repeat(200) }],
+    ['', '기록 12개 30자, 답 8개, 200자 한 줄, 긴 제목', { title: '가'.repeat(60), by: '나'.repeat(20), items: items(8, true), tests: tests(12, 30, 8), trust: '마'.repeat(200) }],
+    ['', '기록 12개 30자, 답 12개, 줄바꿈 99줄, 긴 제목', { title: '가'.repeat(60), by: '나'.repeat(20), items: items(12, true), tests: tests(12, 30, 12), trust: lines(99) }],
+    ['worst', '기록 20개(12개와 외 8개) 30자, 답 12개, 200자, 긴 제목', { title: '가'.repeat(60), by: '나'.repeat(20), items: items(12, true), tests: tests(20, 30, 12), trust: '마'.repeat(200) }],
+    ['bigqr', '기록 12개 30자, 답 12개와 긴 설명(링크가 길어 QR 칸이 많다), 200자, 긴 제목', { title: '가'.repeat(60), by: '나'.repeat(20), items: items(12, true, 70), tests: tests(12, 30, 12), trust: '마'.repeat(200), share: false }],
+    ['', '기록 12개, 글을 적지 않음, 답 30개', { title: '답이 많은 도감', items: items(30), tests: tests(12, 0, 30), trust: '' }],
+  ];
+  for (const [vw, vh] of [[1280, 720], [360, 640]]) {
+    for (const [tag, name, over] of cases) {
+      const { ctx, page, errors } = await open(browser, 'make.html', { ctxOptions: { viewport: { width: vw, height: vh } }, setup: seeded({ ...base, ...over }) });
+      const link = await outLink(page);
+      await page.waitForFunction((n) => document.querySelectorAll('#sheet table tbody tr').length === n, Math.min(12, over.tests.length));
+      await page.evaluate(() => document.fonts.ready);
+      const before = await page.evaluate(() => ({ roomy: document.querySelector('#sheet').dataset.roomy, tall: Math.round(document.querySelector('#sheet').scrollHeight) }));
+      await page.emulateMedia({ media: 'print' });
+      const pages = await pdfPages(page);
+      await page.setViewportSize({ width: 703, height: 1032 }); // 종이에서 여백을 뺀 넓이(186mm)로 놓고 잰다
+      const seen = await page.evaluate(() => { const s = document.querySelector('#sheet'); const r = s.getBoundingClientRect(); const q = s.querySelector('canvas')?.getBoundingClientRect(); const foot = s.querySelector('.sheet-foot').getBoundingClientRect(); return { tall: Math.round(r.height), full: Math.round(s.scrollHeight), qr: q ? Math.round(q.width / (96 / 25.4)) : 0, footIn: foot.bottom <= r.bottom + 1, wide: s.scrollWidth <= s.clientWidth + 1 }; });
+      // 쓸 수 있는 높이는 273mm(1032px). 잘리지 않고(scrollHeight 가 보이는 높이와 같다) 맨 아래 줄까지 종이 안에 있어야 한다.
+      check(`${vw}px ${name}: A4 한 장, 잘린 곳 없음`, pages === 1 && seen.tall <= 1025 && seen.full <= seen.tall + 1 && seen.footIn && seen.wide, `${pages}쪽, 높이 ${seen.tall}px(내용 ${seen.full}px), 큰 글자 ${before.roomy}, 화면에서 잰 높이 ${before.tall}px`);
+      if (vw === 1280) {
+        check(`${name}: 화면 밖에서 잰 높이와 인쇄 높이가 같다(그래서 미리 재서 글자 크기를 정할 수 있다)`, Math.abs(before.tall - seen.full) <= 2, `${before.tall} / ${seen.full}`);
+        check(`${name}: 인쇄 QR 은 45mm 이상이다(칸이 많으면 54mm)`, link.length > 2000 ? seen.qr === 0 : tag === 'bigqr' ? seen.qr === 54 : seen.qr >= 45, `${seen.qr}mm, 링크 ${link.length}자`);
+        if (tag === 'short') check('내용이 적으면 큰 글자로 찍는다', before.roomy === 'true');
+        if (tag === 'worst') check('내용이 많으면 작은 글자로 찍고, 최근 12개와 외 8개라고 적는다(번호는 9부터 20)', before.roomy === 'false' && (await text(page, '#sheet .sheet-h')).includes('외 8개') && (await page.locator('#sheet table tbody td:first-child').allTextContents()).join() === '9,10,11,12,13,14,15,16,17,18,19,20');
+        if (SHOTS && tag) await page.screenshot({ path: `${SHOTS}fix-print-${tag}.png`, fullPage: true });
+      }
+      check(`${vw}px ${name}: 콘솔 오류 0`, errors.length === 0, errors.join(' | '));
+      await ctx.close();
+    }
+  }
 });
 
 await group('지시문 내보내기: 더 키우고 싶다면을 열면 지시문이 있고 복사된다', async () => {
@@ -1357,6 +1378,92 @@ await group('소리 모델을 가져와 쓴 글 그대로 두기: 배경 소음 
   await page.click('.rail-step[data-step="3"]');
   check('배경 소음 칸: 설계서의 이름표가 지금 모델에 없으면, 실행기가 짐작할 답(배경 소음)을 지금 모델의 답이라고 보여 준다', await page.inputValue('#f-quiet') === 'l:배경 소음' && (await page.locator('#f-quiet option:checked').textContent()) === '배경 소음(지금 모델의 답)' && (await kept(page)).quiet === '배경 소음', `${await page.inputValue('#f-quiet')} ${JSON.stringify((await kept(page)).quiet)}`);
   check('콘솔 오류 0', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+});
+
+// ---- 바뀌는 가짜 카메라(사과 다음 오렌지가 번갈아 나온다): 적는 사이 화면이 바뀌어도 기록은 붙잡은 답으로 남는다
+const swapBrowser = await chromium.launch({ env: ENV, args: [...FAKE, `--use-file-for-fake-video-capture=${join(FIX, 'apple-swap-orange.mjpeg')}`] });
+await group('시험하기(바뀌는 카메라): 적기 시작하면 답을 붙잡고, 화면이 바뀌어도 붙잡은 답으로 기록한다. 떠나면 카메라가 꺼진다', async () => {
+  for (const [w, h] of [[1366, 768], [360, 640]]) {
+    const { ctx, page, errors } = await open(swapBrowser, 'make.html', { ctxOptions: { viewport: { width: w, height: h }, permissions: ['camera'] }, setup: (p) => p.addInitScript(() => {
+      window.__streams = [];
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); window.__streams.push(s); return s; };
+    }) });
+    const got = () => text(page, '#test-got');
+    const says = (name, held = false) => page.waitForFunction(([n, hd]) => document.getElementById('test-got').textContent.startsWith(`${hd ? '붙잡은 답' : '기계의 답'}: ${n} (`), [name, held], { timeout: 60000 });
+    /** 그 답이 막 나온 때를 기다린다(곧 바뀌는 끝자락이 아니라 처음). */
+    const fresh = async (name, other) => { await says(other); await says(name); };
+    await page.click('#model-sample');
+    await page.click('#step-2 [data-go="3"]');
+    await page.click('#step-3 [data-go="4"]');
+    await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+    await page.click('#test-machine [data-act="camera-on"]');
+    await fresh('사과', '오렌지');
+    check(`${w}px: 답이 오면 붙잡기 단추가 생긴다(아직 붙잡지 않았다)`, await visible(page, '#test-hold') && (await text(page, '#test-hold')) === '이 답 붙잡기' && await page.locator('#test-form').getAttribute('data-held') === 'false');
+    // 1) 적기 시작하면 저절로 붙잡는다
+    await page.check('#t-known', { force: true });
+    const held = await got();
+    check(`${w}px: 배운 것을 고르는 순간 그 답을 붙잡고, 적는 칸 바로 위에 붙잡은 답을 보여 준다`, /^붙잡은 답: 사과 \(확신 \d+%\)$/.test(held) && await page.locator('#test-form').getAttribute('data-held') === 'true' && (await text(page, '#test-hold')) === '다시 보기', held);
+    await page.check('#t-right', { force: true });
+    await page.fill('#t-what', '빨간 사과');
+    await page.waitForFunction(() => !document.getElementById('test-live').hidden, null, { timeout: 60000 });
+    check(`${w}px: 화면이 오렌지로 바뀌어도 붙잡은 답은 그대로이고, 기계가 지금 다른 답을 낸다고 알려 준다`, (await got()) === held && (await text(page, '#test-live')).includes('오렌지') && (await text(page, '#test-live')).includes('기록은 붙잡은 답으로') && await page.locator('#t-right').isChecked(), await text(page, '#test-live'));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}fix-test-held-${w}.png`, fullPage: true });
+    check(`${w}px: 붙잡은 동안 가로 넘침 0, 누르는 것 44px`, await overflow(page) <= 0 && (await small(page)).length === 0, JSON.stringify(await small(page)));
+    await page.click('#test-add');
+    await page.waitForFunction(() => document.querySelectorAll('#test-list .trial').length === 1);
+    const pct = held.match(/(\d+)%/)[1];
+    const first = (await kept(page)).tests[0];
+    check(`${w}px: 기록에는 붙잡은 답이 남는다(빨간 사과 / 사과 / 맞았다. 오렌지가 아니다)`, first.got === 0 && first.result === 'right' && String(first.pct) === pct && first.what === '빨간 사과' && (await text(page, '#test-list .trial')).includes(`기계의 답: 사과 ${pct}%`), JSON.stringify(first));
+    check(`${w}px: 적고 나면 붙잡은 것을 놓고 다시 지금 답을 보여 준다`, await page.locator('#test-form').getAttribute('data-held') === 'false' && !(await visible(page, '#test-live')));
+    // 2) 단추로 붙잡기와 다시 보기(키보드)
+    await fresh('오렌지', '사과');
+    await page.focus('#test-hold');
+    await page.keyboard.press('Enter');
+    const held2 = await got();
+    check(`${w}px: 키보드로 '이 답 붙잡기'를 누르면 붙잡고, 초점은 그 단추에 남는다`, /^붙잡은 답: 오렌지 \(/.test(held2) && await page.evaluate(() => document.activeElement.id === 'test-hold' && document.activeElement.textContent === '다시 보기'), held2);
+    await page.check('#t-known', { force: true });
+    await page.check('#t-right', { force: true });
+    await page.waitForFunction(() => !document.getElementById('test-live').hidden, null, { timeout: 60000 });
+    check(`${w}px: 붙잡은 채로 화면이 바뀌어도 그대로다`, (await got()) === held2);
+    await page.focus('#test-hold');
+    await page.keyboard.press('Enter');
+    check(`${w}px: '다시 보기'를 누르면 놓는다. 그 답을 두고 고른 것(배운 것, 맞았다)도 지운다`, /^기계의 답: /.test(await got()) && await page.locator('#test-form').getAttribute('data-held') === 'false' && !(await page.locator('#t-known').isChecked()) && !(await page.locator('#t-right').isChecked()) && (await text(page, '#test-hold')) === '이 답 붙잡기');
+    await page.click('#test-add');
+    check(`${w}px: 놓은 뒤 바로 기록하기를 누르면 적지 않고 다시 고르라고 한다(옛 선택으로 새 답이 적히지 않는다)`, await trials(page) === 1 && (await text(page, '#test-status')).includes('골라 주세요'));
+    // 3) 글 칸에 들어가도 붙잡는다
+    await page.click('#test-hold'); await page.click('#test-hold'); // 방금 누른 기록하기가 붙잡은 것을 놓는다
+    await page.focus('#t-what');
+    check(`${w}px: 글 칸에 들어가는 순간에도 붙잡는다`, await page.locator('#test-form').getAttribute('data-held') === 'true' && /^붙잡은 답: /.test(await got()));
+    // 4) 시험 단계를 떠나면 카메라가 꺼진다
+    check(`${w}px: 시험 중에는 카메라가 켜져 있다`, await page.evaluate(() => window.__streams.length >= 1 && window.__streams.some((s) => s.getTracks().some((t) => t.readyState === 'live'))));
+    await page.click('#step-4 [data-go="3"]');
+    await page.waitForTimeout(300);
+    check(`${w}px: 시험하기를 떠나면 카메라를 끄고 기계를 거둔다`, await stepNow(page) === 3 && await page.evaluate(() => window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')) && document.querySelectorAll('#test-machine video').length === 0));
+    await page.click('#step-3 [data-go="4"]');
+    await page.waitForSelector('#test-machine .machine[data-state="idle"]', { timeout: 60000 });
+    check(`${w}px: 돌아오면 카메라는 꺼진 채이고(다시 눌러야 켜진다) 기록은 남아 있다`, await page.evaluate(() => window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended'))) && await trials(page) === 1 && await page.locator('#test-form').getAttribute('data-ready') === 'false');
+    await page.click('.rail-step[data-step="1"]');
+    check(`${w}px: 콘솔 오류 0`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+});
+await swapBrowser.close();
+
+await group('시험하기: 모델 파일을 못 받았을 때는 기기 탓을 하지 않고 모델 주소를 확인하라고 한다', async () => {
+  const { ctx, page } = await open(browser, 'make.html', { expect404: true, setup: (p) => routeModel(p, 'GONEmodel01', SAMPLE) });
+  await page.fill('#model-link', `${TM}GONEmodel01/`);
+  await page.click('#model-go');
+  await page.waitForSelector('#model-found:not([hidden])');
+  await page.click('#model-found [data-go="2"]');
+  await page.click('#step-2 [data-go="3"]');
+  await page.route(`${TM}GONEmodel01/**`, (r) => r.fulfill({ status: 404, body: 'gone' })); // 모델을 넣은 뒤에 주인이 모델을 지웠다
+  await page.click('#step-3 [data-go="4"]');
+  await page.waitForSelector('#test-blocked:not([hidden])', { timeout: 60000 });
+  const said = (await text(page, '#test-blocked')).replace(/\s+/g, ' ');
+  check('모델을 못 받으면: 지금은 시험할 수 없습니다 + 모델 주소를 확인하라는 말(이 기기 탓도, 다른 기기 권유도 없다)', said.includes('지금은 시험할 수 없습니다') && said.includes('모델 주소가 맞는지') && said.includes('링크와 QR 은 나오지 않습니다') && !said.includes('이 기기에서는') && !said.includes('다른 기기') && !said.includes('초안 링크'), said);
+  check('초안 링크 칸을 저절로 열지 않는다', await page.locator('#test-away').evaluate((d) => !d.open));
   await ctx.close();
 });
 await browser.close();

@@ -111,7 +111,7 @@
         <!-- 4 -->
         <section id="step-4" class="step step-test" aria-labelledby="step-4-title" hidden>
           <h2 id="step-4-title" class="step-title" tabindex="-1">4. 시험하기</h2>
-          <p id="step-4-lead">내 모델이 틀리는 때를 직접 찾아봅니다. 세 번 넘게 시험하고 적어야 링크를 받을 수 있습니다. 그 가운데 한 번은 모델이 배우지 않은 엉뚱한 것으로 해 봅니다.</p>
+          <p id="step-4-lead">내 모델이 틀리는 때를 직접 찾아봅니다. 세 번 이상 시험하고 적어야 링크를 받을 수 있습니다. 그 가운데 한 번은 모델이 배우지 않은 엉뚱한 것으로 해 봅니다.</p>
           <p id="test-cleared" class="note-line" role="status" hidden></p>
           <div id="test-blocked" class="alert" role="alert" hidden></div>
           <div id="test-machine" class="test-machine"></div>
@@ -119,6 +119,11 @@
             <form id="test-form" class="test-form" novalidate data-ready="false">
               <h3 class="group-title">방금 것 적어 두기</h3>
               <p id="test-got" class="test-got" role="status"></p>
+              <div class="actions test-hold-row">
+                <button id="test-hold" type="button" class="btn btn-small" aria-describedby="h-test-hold" hidden>이 답 붙잡기</button>
+              </div>
+              <p id="test-live" class="hint" role="status" hidden></p>
+              <p id="h-test-hold" class="hint">화면이 바뀌어도 적는 동안 답이 바뀌지 않게 붙잡아 둡니다. 아래 칸을 고르거나 쓰기 시작하면 저절로 붙잡습니다.</p>
               <fieldset class="picks">
                 <legend id="test-ask">무엇을 비췄나요?</legend>
                 <div class="chips">

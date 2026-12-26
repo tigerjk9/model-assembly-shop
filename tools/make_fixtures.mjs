@@ -122,6 +122,9 @@ const ff = (...args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'er
 const still = (name) => ['-loop', '1', '-framerate', '10', '-i', join(OUT, `${name}.png`)];
 ff(...still('apple'), '-frames:v', '10', '-pix_fmt', 'yuvj420p', '-q:v', '4', '-f', 'mjpeg', join(OUT, 'apple.mjpeg'));
 ff(...still('left-bright'), '-frames:v', '10', '-pix_fmt', 'yuvj420p', '-q:v', '4', '-f', 'mjpeg', join(OUT, 'left-bright.mjpeg'));
+// 바뀌는 가짜 카메라: 사과 다음 오렌지가 번갈아 나온다(조립 화면의 시험하기에서 적는 사이 답이 바뀌는 경우를 본다). 작게 줄여 둔다.
+ff('-t', '8', ...still('apple'), '-t', '8', ...still('orange'), '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,scale=320:-2,format=yuvj420p[v]', '-map', '[v]',
+  '-r', '10', '-q:v', '9', '-f', 'mjpeg', join(OUT, 'apple-swap-orange.mjpeg'));
 ff('-t', '2', ...still('apple'), '-t', '2', ...still('orange'), '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[v]', '-map', '[v]',
   '-r', '10', '-c:v', 'libvpx', '-b:v', '400k', '-an', join(OUT, 'apple-then-orange.webm'));
 ff('-t', '1.5', ...still('left-bright'), '-vf', 'format=yuv420p', '-r', '10', '-c:v', 'libvpx', '-b:v', '400k', '-an', join(OUT, 'left-bright.webm')); // 영상은 뒤집지 않는다는 것을 값으로 확인한다

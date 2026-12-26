@@ -35,64 +35,69 @@
 .card-title { margin-top: 6px; font-size: 1em; font-weight: 800; }
 .card-trust { padding: 4px 0 4px 14px; border-left: var(--frame) solid var(--ink); font-weight: 700; white-space: pre-wrap; max-width: 40em; }
 
-/* ---- 인쇄용 한 장: 화면에서는 보이지 않는다. 시험을 마친 링크 받기 단계에서 인쇄할 때만 이 한 장만 나온다. */
-.sheet { display: none; }
+/* ---- 인쇄용 한 장(내 모델 설명서)
+   화면에서는 보이지 않게 화면 밖에 종이 넓이(A4 210mm - 여백 12mm × 2 = 186mm) 그대로 놓아 둔다. 그래야 인쇄 전에 실제 높이를 잴 수 있다(js/card-view.js 의 fitSheet).
+   시험을 마친 링크 받기 단계에서 인쇄할 때만 이 한 장만 나온다. 어떤 내용이어도 한 장이다: 줄 수를 정해 두고, 종이 높이(297 - 24 = 273mm)에 못 미치는 271mm 에서 자른다. */
+.sheet { position: fixed; left: -10000px; top: 0; width: 186mm; max-height: 271mm; overflow: hidden; visibility: hidden; box-sizing: border-box;
+  background: #fff; color: #000; font-size: 9.5pt; line-height: 1.4; text-align: left; }
+.sheet * { color: #000; }
+.sheet h1, .sheet h2, .sheet p, .sheet ul { margin: 0; max-width: none; }
+.sheet-clamp, .sheet-title, .sheet-meta, .sheet-answers, .sheet-limit, .sheet-trust p, .sheet-clip { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; padding-bottom: 3mm; border-bottom: 1.2mm solid #000; }
+.sheet-head-words { min-width: 0; }
+.sheet-doc { font-size: 11pt; font-weight: 800; line-height: 1.3; }
+.sheet-title { margin-top: 0.5mm; font-size: 16pt; font-weight: 800; line-height: 1.2; -webkit-line-clamp: 3; }
+.sheet-meta { margin-top: 2mm; font-size: 10pt; font-weight: 700; line-height: 1.35; -webkit-line-clamp: 2; }
+.sheet-qr { flex: none; width: 45mm; text-align: center; font-size: 7.5pt; line-height: 1.3; }
+.sheet-qr-canvas { display: block; width: 45mm; height: 45mm; image-rendering: pixelated; }
+.sheet-qr[data-big='true'] { width: 54mm; } /* 링크가 길어 칸이 많으면 더 크게 찍는다(칸 하나가 0.3mm 쯤 되게) */
+.sheet-qr[data-big='true'] .sheet-qr-canvas { width: 54mm; height: 54mm; }
+.sheet-answers { margin-top: 2.5mm; font-size: 8.5pt; line-height: 1.3; -webkit-line-clamp: 8; }
+.sheet-limit { margin-top: 1mm; font-weight: 700; -webkit-line-clamp: 2; }
+.sheet-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm; margin-top: 3mm; }
+.sheet-block { padding: 1.5mm 2.5mm; border: 0.5mm solid #000; min-width: 0; font-weight: 800; font-size: 10.5pt; }
+.sheet-block:nth-child(2) { border-width: 1.2mm; }
+.sheet-block:nth-child(3) { border-style: dashed; }
+.sheet h2 { font-size: 10.5pt; font-weight: 800; line-height: 1.3; }
+.sheet-trust { margin-top: 3mm; padding: 2.5mm 3mm; border: 1.2mm solid #000; }
+.sheet-trust p { margin-top: 0.5mm; line-height: 1.3; font-weight: 700; -webkit-line-clamp: 5; }
+.sheet-lines { display: grid; }
+.sheet-lines span { display: block; height: 8mm; border-bottom: 0.3mm solid #000; }
+.sheet-h { margin-top: 3mm; }
+.sheet-table { width: 100%; margin-top: 1.5mm; border-collapse: collapse; font-size: 8.5pt; table-layout: fixed; }
+.sheet-table th, .sheet-table td { padding: 0.4mm 1.5mm; border: 0.3mm solid #000; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.22; font-weight: 500; }
+.sheet-table th { font-weight: 800; border-bottom-width: 0.8mm; white-space: nowrap; overflow: hidden; }
+.sheet-table th:nth-child(1) { width: 7%; }
+.sheet-table th:nth-child(2) { width: 32%; }
+.sheet-table th:nth-child(3) { width: 14%; }
+.sheet-table th:nth-child(4) { width: 24%; }
+.sheet-table th:nth-child(5) { width: 8%; }
+.sheet-clip { -webkit-line-clamp: 2; }
+.sheet-table .sheet-result { font-weight: 800; }
+.sheet-table td:nth-child(5) { white-space: nowrap; }
+.sheet-link { margin-top: 3mm; font-size: 7pt; line-height: 1.25; word-break: break-all; }
+.sheet-link-note { margin-top: 2mm; font-size: 8pt; }
+.sheet-foot { margin-top: 2mm; padding-top: 1mm; border-top: 0.3mm solid #000; font-size: 8pt; }
+/* 큰 글자: 그려 보고 한 장에 들어갈 때만 쓴다(fitSheet 가 높이를 재서 정한다) */
+.sheet[data-roomy='true'] { font-size: 10.5pt; line-height: 1.45; }
+.sheet[data-roomy='true'] .sheet-doc { font-size: 12.5pt; }
+.sheet[data-roomy='true'] .sheet-title { font-size: 20pt; }
+.sheet[data-roomy='true'] .sheet-meta { font-size: 11pt; }
+.sheet[data-roomy='true'] .sheet-answers { margin-top: 4mm; font-size: 10.5pt; line-height: 1.4; }
+.sheet[data-roomy='true'] h2, .sheet[data-roomy='true'] .sheet-block { font-size: 12pt; }
+.sheet[data-roomy='true'] .sheet-three { gap: 4mm; margin-top: 5mm; }
+.sheet[data-roomy='true'] .sheet-block { padding: 2.5mm 3.5mm; }
+.sheet[data-roomy='true'] .sheet-trust { margin-top: 5mm; padding: 3.5mm 4mm; }
+.sheet[data-roomy='true'] .sheet-trust p { margin-top: 1.5mm; line-height: 1.45; }
+.sheet[data-roomy='true'] .sheet-lines span { height: 10mm; }
+.sheet[data-roomy='true'] .sheet-h { margin-top: 5mm; }
+.sheet[data-roomy='true'] .sheet-table { margin-top: 2mm; font-size: 9.5pt; }
+.sheet[data-roomy='true'] .sheet-table th, .sheet[data-roomy='true'] .sheet-table td { padding: 1.1mm 1.8mm; line-height: 1.3; }
+.sheet[data-roomy='true'] .sheet-link-note, .sheet[data-roomy='true'] .sheet-foot { margin-top: 4mm; font-size: 9pt; }
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
-  body.has-sheet { background: #fff; color: #000; font-size: 9.5pt; line-height: 1.4; }
+  body.has-sheet { background: #fff; color: #000; }
   body.has-sheet > .page { display: none; }
-  body.has-sheet > .sheet { display: block; color: #000; }
-  .sheet h1, .sheet h2, .sheet p, .sheet ul { margin: 0; }
-  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; padding-bottom: 3mm; border-bottom: 1.2mm solid #000; }
-  .sheet-doc { font-size: 11pt; font-weight: 800; }
-  .sheet-title { margin-top: 0.5mm; font-size: 16pt; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
-  .sheet-meta { margin-top: 2mm; font-size: 10pt; font-weight: 700; }
-  .sheet-qr { flex: none; width: 34mm; text-align: center; font-size: 7pt; line-height: 1.3; }
-  .sheet-qr-canvas { display: block; width: 34mm; height: 34mm; image-rendering: pixelated; }
-  .sheet-answers { margin-top: 2.5mm; font-size: 8.5pt; line-height: 1.3; overflow-wrap: anywhere; }
-  .sheet-limit { margin-top: 1mm; font-weight: 700; }
-  .sheet-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm; margin-top: 3mm; }
-  .sheet-block { padding: 2mm 2.5mm; border: 0.5mm solid #000; min-width: 0; }
-  .sheet-block:nth-child(2) { border-width: 1.2mm; }
-  .sheet-block:nth-child(3) { border-style: dashed; }
-  .sheet h2 { font-size: 10.5pt; font-weight: 800; }
-  .sheet-block ul { margin-top: 0.5mm; padding: 0; list-style: none; font-size: 8.5pt; line-height: 1.3; }
-  .sheet-block li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 한 줄씩만. 다 적힌 것은 아래 표에 있다 */
-  .sheet-block li::before { content: '· '; }
-  .sheet-none { margin-top: 1mm; font-size: 9pt; }
-  .sheet-trust { margin-top: 3mm; padding: 2.5mm 3mm; border: 1.2mm solid #000; }
-  .sheet-trust p { margin-top: 0.5mm; line-height: 1.3; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .sheet-lines { display: grid; }
-  .sheet-lines span { display: block; height: 8mm; border-bottom: 0.3mm solid #000; }
-  .sheet-h { margin-top: 3mm; }
-  .sheet-table { width: 100%; margin-top: 1.5mm; border-collapse: collapse; font-size: 8.5pt; table-layout: fixed; }
-  .sheet-table th, .sheet-table td { padding: 0.4mm 1.5mm; border: 0.3mm solid #000; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.22; }
-  .sheet-table th { font-weight: 800; border-bottom-width: 0.8mm; }
-  .sheet-table th:nth-child(1) { width: 7%; }
-  .sheet-table th:nth-child(2) { width: 32%; }
-  .sheet-table th:nth-child(3) { width: 14%; }
-  .sheet-table th:nth-child(4) { width: 24%; }
-  .sheet-table th:nth-child(5) { width: 8%; }
-  .sheet-result { font-weight: 800; }
-  .sheet-table td:nth-child(5) { white-space: nowrap; }
-  .sheet-link { margin-top: 3mm; font-size: 7pt; line-height: 1.25; word-break: break-all; }
-  .sheet-link-note { margin-top: 2mm; font-size: 8pt; }
-  .sheet-foot { margin-top: 2mm; padding-top: 1mm; border-top: 0.3mm solid #000; font-size: 8pt; }
-  /* 내용이 적을 때(기록 6줄, 답 6개, 글 300자까지. js/card-view.js 가 정한다): 글자를 키우고 사이를 넓힌다 */
-  .sheet[data-roomy='true'] { font-size: 11.5pt; line-height: 1.5; }
-  .sheet[data-roomy='true'] .sheet-doc { font-size: 13pt; }
-  .sheet[data-roomy='true'] .sheet-title { font-size: 21pt; }
-  .sheet[data-roomy='true'] .sheet-meta { font-size: 11.5pt; }
-  .sheet[data-roomy='true'] .sheet-answers { margin-top: 4mm; font-size: 11pt; line-height: 1.4; }
-  .sheet[data-roomy='true'] h2 { font-size: 12.5pt; }
-  .sheet[data-roomy='true'] .sheet-three { gap: 4mm; margin-top: 6mm; }
-  .sheet[data-roomy='true'] .sheet-block { padding: 3mm 3.5mm; }
-  .sheet[data-roomy='true'] .sheet-block ul, .sheet[data-roomy='true'] .sheet-none { font-size: 10.5pt; line-height: 1.5; }
-  .sheet[data-roomy='true'] .sheet-trust { margin-top: 6mm; padding: 4mm 4.5mm; }
-  .sheet[data-roomy='true'] .sheet-trust p { margin-top: 1.5mm; line-height: 1.5; }
-  .sheet[data-roomy='true'] .sheet-lines span { height: 11mm; }
-  .sheet[data-roomy='true'] .sheet-h { margin-top: 6mm; }
-  .sheet[data-roomy='true'] .sheet-table { margin-top: 2mm; font-size: 10.5pt; }
-  .sheet[data-roomy='true'] .sheet-table th, .sheet[data-roomy='true'] .sheet-table td { padding: 1.4mm 2mm; line-height: 1.35; }
-  .sheet[data-roomy='true'] .sheet-link-note, .sheet[data-roomy='true'] .sheet-foot { margin-top: 5mm; font-size: 9.5pt; }
+  body.has-sheet > .sheet { position: static; width: auto; visibility: visible; break-inside: avoid; }
+  body:not(.has-sheet) > .sheet { display: none; }
 }

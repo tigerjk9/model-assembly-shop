@@ -71,7 +71,7 @@ for (const [w, h] of SCREENS) {
       await page.check(odd ? '#t-odd' : '#t-known', { force: true });
       await page.fill('#t-what', what);
       if (await page.locator('#t-right').isEnabled()) await page.check('#t-right', { force: true });
-      if (tag && i === 1) await shot(page, `m3-test-answer-${tag}`);
+      if (tag && i === 1) await shot(page, `m3-test-answer-${tag}`); // 답을 붙잡은 채 적는 모습
       await page.click('#test-add');
       await page.waitForFunction((n) => document.querySelectorAll('#test-list .trial').length === n, i + 1);
       if (tag && i === 0) await shot(page, `m3-test-one-${tag}`);
